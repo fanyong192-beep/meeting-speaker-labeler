@@ -1,0 +1,121 @@
+# Web + serial CPU worker. Deployment-specific values live in .env
+# beside this file (see .env.example; scripts/setup.sh creates it).
+# Nothing here hardcodes a LAN address, and the port binds to
+# 127.0.0.1 unless you say otherwise. There are no accounts, so that
+# binding is the security boundary — read the README before widening it.
+
+name: meeting-speaker-labeler
+
+x-app: &app
+  build:
+    context: .
+    args:
+      PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+      APT_MIRROR: ${APT_MIRROR:-}
+    dockerfile: Dockerfile
+  image: meeting-speaker-labeler:${VOICEPRINT_TAG:-latest}
+  restart: unless-stopped
+  user: "${VOICEPRINT_UID:-10001}:${VOICEPRINT_GID:-10001}"
+  read_only: true
+  tmpfs:
+    - /tmp:size=256m,mode=1777
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  environment: &env
+    VOICEPRINT_LIBRARY_FEATURES: "${VOICEPRINT_LIBRARY_FEATURES:-0}"
+    HF_HUB_OFFLINE: "1"
+    CUDA_VISIBLE_DEVICES: ""
+    OMP_NUM_THREADS: "2"
+    OPENBLAS_NUM_THREADS: "2"
+    MKL_NUM_THREADS: "2"
+    NUMBA_NUM_THREADS: "2"
+    TOKENIZERS_PARALLELISM: "false"
+  volumes:
+    - ${VOICEPRINT_DATA_DIR:-./data}/runtime:/app/.runtime
+    - ${VOICEPRINT_DATA_DIR:-./data}/models:/app/models:ro
+    - ${VOICEPRINT_DATA_DIR:-./data}/cache:/app/.cache
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  web:
+    <<: *app
+    container_name: meeting-labeler-web
+    # Inside the container we bind all interfaces; Compose publishes
+    # the port on one host address only. VOICEPRINT_BIND_HOST has to
+    # be that address, because the app also uses it as its Flask
+    # TRUSTED_HOSTS entry — set it to 0.0.0.0 and every browser
+    # request gets rejected for a bad Host header.
+    command:
+      - gunicorn
+      - --bind=0.0.0.0:8653
+      - --workers=1
+      - --threads=2
+      - --worker-tmp-dir=/app/.runtime/tmp
+      - --timeout=300
+      - --graceful-timeout=30
+      - --access-logfile=/dev/null
+      - voiceprint.server:app
+    environment:
+      <<: *env
+      VOICEPRINT_BIND_HOST: ${VOICEPRINT_LAN_HOST:-127.0.0.1}
+      TMPDIR: /app/.runtime/tmp
+    ports:
+      - "${VOICEPRINT_LAN_HOST:-127.0.0.1}:${VOICEPRINT_PORT:-8653}:8653"
+    cpus: 1.0
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 32
+    healthcheck:
+      # 127.0.0.1 is always in TRUSTED_HOSTS, whatever the LAN address is.
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8653/', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  worker:
+    <<: *app
+    container_name: meeting-labeler-worker
+    command: [python3, -m, voiceprint.worker]
+    # The worker needs no network at all — models are local files.
+    network_mode: none
+    depends_on:
+      web:
+        condition: service_started
+    # The code pins its model stages to 2 threads, and measured peak
+    # RSS was about 2.5G, so 4G leaves headroom. Lower cpus to 1.0 if
+    # the machine has other work; the queue simply waits.
+    cpus: 2.0
+    mem_limit: 4g
+    memswap_limit: 4g
+    pids_limit: 64
+    stop_grace_period: 15s
+    healthcheck:
+      # Healthy means a worker owns the queue lock. If the lock is
+      # free, the process died or never started.
+      test:
+        - CMD
+        - python3
+        - -c
+        - |
+          import fcntl,sys
+          f=open('/app/.runtime/worker.lock','a')
+          try:
+              fcntl.flock(f, fcntl.LOCK_EX|fcntl.LOCK_NB)
+          except BlockingIOError:
+              sys.exit(0)
+          sys.exit(1)
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s

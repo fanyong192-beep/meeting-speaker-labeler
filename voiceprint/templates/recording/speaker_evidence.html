@@ -1,0 +1,79 @@
+<details class="evidence">
+<summary>说话人确认与证据 · 候选、声纹分、历史和干净语音</summary>
+<section aria-label="说话人卡片">
+{% for speaker in speakers %}
+<article id="speaker-{{ speaker.id }}" class="speaker-card speaker-{{ speaker.label % 8 }}">
+<h3>说话人 {{ speaker.label + 1 }}</h3>
+<p>置信档：{{ {'Auto':'自动归属','Agent review':'智能体复核','Human review':'人工复核'}.get(speaker.tier, '处理中') }}</p>
+<p>当前归属：{{ (speaker.attribution_name or '无法识别') if speaker.attribution_status else ('待智能体决定' if speaker.tier == 'Agent review' else '待识别') }} · 决定者：{{ {'human':'人工','system':'系统'}.get(speaker.attribution_decider, speaker.attribution_decider or '待决定') }}（{{ {'confirmed':'已确认','proposed':'待确认'}.get(speaker.attribution_status, '待决定') }}）</p>
+{% if speaker.history and speaker.history[0].rationale %}
+<p>智能体理由：{{ speaker.history[0].rationale }}</p>
+{% for weight in speaker.history[0].weight_labels %}
+<p>候选权重 · {{ weight.name }}：{{ weight.value }}</p>
+{% endfor %}
+{% endif %}
+{% for candidate in speaker.candidates %}
+<p>候选人物：{{ candidate.display_name }}（{{ '已命名人物' if candidate.kind == 'Named' else '未知人物' }}） · 声纹分 {{ '%.3f'|format(candidate.voice_score) }}</p>
+{% else %}
+<p>暂无候选人物。</p>
+{% endfor %}
+{% if speaker.tier in ('Auto', 'Agent review') and speaker.attribution_decider != 'human' %}
+<p class="notice">校准前归属，请人工核对。</p>
+{% endif %}
+<form method="post" action="{{ url_for('human_label', speaker_id=speaker.id) }}">
+<input type="hidden" name="csrf" value="{{ csrf_token }}">
+<input type="hidden" name="expected" value="{{ speaker.latest_id }}">
+{% if speaker.attribution_status %}
+<button name="action" value="confirm">确认当前归属</button>
+{% endif %}
+<label for="search-{{ speaker.id }}">搜索现有人物</label>
+<input id="search-{{ speaker.id }}" class="person-search" type="search" data-picker="person-{{ speaker.id }}" placeholder="输入姓名或未知人物编号">
+<label for="person-{{ speaker.id }}">选择现有人物</label>
+<select id="person-{{ speaker.id }}" name="person_id">
+<option value="">请选择人物</option>
+{% for person in people %}
+<option value="{{ person.id }}">{{ person.display_name }}（{{ '已命名人物' if person.kind == 'Named' else '未知人物' }}）</option>
+{% endfor %}
+</select>
+<button name="action" value="select">归属此人物并确认</button>
+<label for="name-{{ speaker.id }}">人物姓名</label>
+<input id="name-{{ speaker.id }}" name="name" maxlength="100">
+<button name="action" value="create">新建已命名人物并确认</button>
+{% if speaker.attribution_kind == 'Unknown' %}
+<button name="action" value="rename">为当前未知人物命名并确认</button>
+{% endif %}
+<button name="action" value="unidentified">标记为无法识别</button>
+</form>
+<details>
+<summary>归属历史（最新一条生效）</summary>
+<ol>
+{% for item in speaker.history %}
+<li>{{ item.created_at }} · {{ item.display_name or '无法识别' }} · {{ {'confirmed':'已确认','proposed':'待确认'}.get(item.status, item.status) }} · 决定者 {{ {'human':'人工','system':'系统'}.get(item.decider, item.decider) }}
+{% if loop.first %}
+ · 当前生效
+{% endif %}
+{% for weight in item.weight_labels %}
+<p>候选权重 · {{ weight.name }}：{{ weight.value }}</p>
+{% endfor %}
+{% if item.rationale %}
+<p>智能体理由：{{ item.rationale }}</p>
+{% endif %}
+</li>
+{% else %}
+<li>暂无归属。</li>
+{% endfor %}
+</ol>
+</details>
+<p>干净语音 {{ '%.2f'|format(speaker.clean_speech_seconds) }} 秒 · 质量门槛 {{ '%.2f'|format(quality_threshold) }}</p>
+{% if profile and (speaker.quality_score < quality_threshold or not speaker.excerpts) %}
+<p class="notice" role="alert">可用语音不足或音质较差，请谨慎核对。</p>
+{% endif %}
+{% for excerpt in speaker.excerpts %}
+<button class="segment" data-start="{{ excerpt.start }}" data-end="{{ [excerpt.end, excerpt.start + 10]|min }}">播放干净语音 {{ loop.index }} · {{ '%.2f'|format(excerpt.start) }}–{{ '%.2f'|format([excerpt.end, excerpt.start + 10]|min) }} 秒</button>
+{% else %}
+<p>{{ '暂无通过质量门槛的非重叠语音。' if profile else '等待噪声分析。' }}</p>
+{% endfor %}
+</article>
+{% endfor %}
+</section>
+</details>

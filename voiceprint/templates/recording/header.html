@@ -1,0 +1,53 @@
+<header class="recording-header">
+<details class="recording-title">
+<summary><h2>{{ recording.title or recording.filename }}</h2><span>改名</span></summary>
+<form method="post" action="{{ url_for('recording_rename', recording_id=recording.id) }}">
+<input type="hidden" name="csrf" value="{{ csrf_token }}">
+<label>录音标题 <input name="title" value="{{ recording.title or recording.filename }}" required></label>
+<button>保存标题</button>
+</form>
+</details>
+<div class="recording-metadata">
+<span>{{ '已分析' if recording.status == 'ready' and not recording.has_speech else recording|recording_status }}</span>
+<time>{{ (recording.recorded_at or recording.uploaded_at)|beijing_time }} 北京时间</time>
+<span>{{ recording.duration|recording_duration }}</span>
+<span>{{ recording_counts.segment_count }} 小节</span>
+<span>{{ recording_counts.speaker_count }} 位说话人</span>
+{% if profile and profile.noise_floor_dbfs is defined %}<span>底噪 {{ '%.0f'|format(profile.noise_floor_dbfs) }} dB · {{ '良好' if profile.quality_score >= quality_threshold else '较差' }}</span>{% elif recording.failure_stage == 'quality-backfill' %}<span>底噪补算失败</span>{% else %}<span>底噪待分析</span>{% endif %}
+{% if confirmation_count is defined %}<span class="confirmation-count">{{ confirmation_count }} 段需确认</span>{% endif %}
+</div>
+{% if majority_needs_confirmation %}<p class="notice confirmation-banner">本录音多数片段需确认，可能因音质较差或说话人较多</p>{% endif %}
+{% for note in rename_carry_notes %}
+<form class="notice rename-carry-note" method="post" action="{{ url_for('dismiss_rename_note', recording_id=recording.id, note_id=note.id) }}">
+<input type="hidden" name="csrf" value="{{ csrf_token }}">
+<span>改名未能沿用：{{ note.name }}</span> <button aria-label="关闭改名未能沿用提示">关闭</button>
+</form>
+{% endfor %}
+<div class="recording-actions">
+{% if recording.status == 'ready' %}<a class="primary-action{% if not has_export_text %} disabled-action{% endif %}" {% if has_export_text %}href="{{ url_for('export_transcript', recording_id=recording.id) }}"{% else %}aria-disabled="true"{% endif %}>导出转写</a>{% endif %}
+{% if recording.status in ('ready', 'failed') %}
+<form class="recording-reanalysis" method="post" action="{{ url_for('reanalyze', recording_id=recording.id) }}">
+<input type="hidden" name="csrf" value="{{ csrf_token }}">
+{% if recording.status == 'ready' %}
+<button type="button" id="open-reanalysis">重新分析此录音</button>
+<dialog id="reanalysis-dialog">
+<p>重新分析会用当前模型重新切分和区分说话人。你手动调整、确认过的片段会尽量沿用；沿用不了的会标出来并提醒你。</p>
+<button type="button" id="cancel-reanalysis">取消</button>
+<button name="confirmed" value="yes">确认重新分析</button>
+</dialog>
+{% else %}<button>重新分析此录音</button>{% endif %}
+</form>
+{% endif %}
+<form method="post" action="{{ url_for('recording_delete', recording_id=recording.id) }}" data-delete-recording>
+<input type="hidden" name="csrf" value="{{ csrf_token }}">
+<input type="hidden" name="confirmed" value="yes">
+<button type="submit" class="delete-recording" {% if recording.status == 'processing' %}disabled aria-describedby="delete-unavailable"{% endif %}>删除录音</button>
+{% if recording.status == 'processing' %}<small id="delete-unavailable">分析中，完成后可删除</small>{% endif %}
+</form>
+</div>
+<dialog id="delete-recording-dialog" aria-labelledby="delete-recording-message">
+<p id="delete-recording-message">删除后录音、转写和所有调整都将永久清除。</p>
+<div class="recording-actions"><button type="button" data-cancel-delete>取消</button><button type="button" class="delete-recording" data-confirm-delete>永久删除</button></div>
+</dialog>
+</header>
+{% if recording.status == 'ready' and not recording.has_speech %}<p class="workspace-empty">未检测到语音</p>{% endif %}

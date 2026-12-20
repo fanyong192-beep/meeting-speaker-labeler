@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}人物库{% endblock %}
+{% block heading %}人物库{% endblock %}
+{% block body %}
+<p>声纹库版本 {{ version }} · 自动归属门槛 {{ '%.2f'|format(settings.t_high) }} · 复核下限 {{ '%.2f'|format(settings.t_low) }} · 最低干净语音 {{ settings.s_min }} 秒</p>
+<nav aria-label="人物分类"><a href="?tab=named" {% if tab=='named' %}aria-current="page"{% endif %}>已命名人物</a> · <a href="?tab=unknown" {% if tab=='unknown' %}aria-current="page"{% endif %}>未知人物</a></nav>
+{% for person in people if (person.kind=='Named') == (tab=='named') %}
+<article><h2><a href="{{ url_for('person_detail',person_id=person.id) }}">{{ person.display_name }}</a></h2>
+<p>{{ person.sample_count }} 个声纹样本 · {{ '%.2f'|format(person.sample_seconds) }} 秒 · {{ person.recording_count }} 条归属录音 · 最近出现 {{ person.last_heard or '暂无' }}</p>
+{% if person.short_seed_count %}<p>{{ person.short_seed_count }} 个短种子（不足 10 秒，可继续补充）</p>{% endif %}</article>
+{% else %}<p>此分类暂无人物。</p>{% endfor %}
+<details><summary>声纹样本来源</summary>{% for sample in samples %}<p>{{ sample.display_name }} · {{ '人工确认' if sample.provenance=='Human confirmation' else '自动注册' }} · 质量 {{ '%.2f'|format(sample.quality_score) }}</p>{% endfor %}</details>
+{% endblock %}

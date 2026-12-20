@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}声纹平台{% endblock %}</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:1100px;margin:40px auto;padding:0 20px;color:#172c34;background:#f5f7f8}header{display:flex;justify-content:space-between;align-items:center}main{background:white;padding:24px;border-radius:10px}label{display:block;margin:16px 0}input,button{font:inherit;padding:8px}button{cursor:pointer;background:#175b69;color:white;border:0;border-radius:4px}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{text-align:left;padding:12px;border-bottom:1px solid #dce2e5;overflow-wrap:anywhere}tr:target{background:#e5f4ec}.notice{padding:12px;background:#fff0c9}.error{color:#a12121}small{color:#596c74}
+.primary-action{display:inline-block;padding:10px 18px;border-radius:5px;background:#175b69;color:white;text-decoration:none;font-weight:700}.disabled-action{opacity:.45;pointer-events:none}
+.speaker-card{border-left:6px solid var(--speaker);padding:12px 20px;margin:16px 0;background:#f3f6f8}.speaker-card button{margin:4px 0}.transcript{list-style:none;padding:0}.transcript li{margin:12px 0}.segment{width:100%;text-align:left;color:#172c34;border-left:6px solid var(--speaker);background:#f3f6f8;padding:16px}.segment strong{color:var(--speaker)}.segment .text{display:block;margin-top:8px}.overlap{background:#ffe5ba;padding:3px 8px;color:#623600}.speaker-0{--speaker:#175b69}.speaker-1{--speaker:#8540a0}.speaker-2{--speaker:#8a5010}.speaker-3{--speaker:#1e6943}.speaker-4{--speaker:#b02848}.speaker-5{--speaker:#334db2}.speaker-6{--speaker:#755525}.speaker-7{--speaker:#7b3f66}audio{width:100%}
+</style>
+<header><h1>{% block heading %}声纹平台{% endblock %}</h1></header>
+<main>{% for message in notices %}<p role="status" class="notice">{{ message }}</p>{% endfor %}{% block body %}{% endblock %}</main></html>

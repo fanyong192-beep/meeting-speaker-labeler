@@ -1,0 +1,5 @@
+.recording-search { display: grid; gap: 8px; padding: 0 8px 14px; }
+.recording-search label { font-size: 12px; color: var(--muted); }
+.recording-search input { width: 100%; min-width: 0; box-sizing: border-box; }
+.search-snippet { line-height: 1.7; color: var(--ink); }
+mark.search-match { background: #ffe29b; color: #312600; border-radius: 2px; }

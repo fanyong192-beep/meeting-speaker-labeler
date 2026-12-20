@@ -1,0 +1,21 @@
+<div class="recording-player">
+<div class="player-heading">
+<span>原始录音</span>
+<div class="transport">
+<button id="previous-section" aria-label="上一片段">上一段</button>
+<button id="toggle-play" aria-label="播放原始录音">播放</button>
+<button id="next-section" aria-label="下一片段">下一段</button>
+</div>
+</div>
+<input id="waveform-seek" type="range" min="0" max="{{ recording.duration }}" step="0.01" value="0" aria-label="波形跳转">
+<canvas id="waveform" aria-hidden="true"></canvas>
+<div class="player-footer">
+<output id="playback-time">0:00 / {{ recording.duration|int }} 秒</output>
+<div class="playback-speeds" role="group" aria-label="播放速度">
+{% for speed in [0.75, 1, 1.25, 1.5, 2] %}<button data-speed="{{ speed }}" aria-pressed="{{ 'true' if speed == 1 else 'false' }}">{{ speed }}×</button>{% endfor %}
+</div>
+</div>
+<audio id="original-audio" preload="metadata" src="{{ audio_url }}"></audio>
+<script id="waveform-data" type="application/json">{{ (profile.waveform if profile and profile.waveform is defined else none)|tojson }}</script>
+<small id="playback-status" role="status">点击片段或波形播放原音</small>
+</div>

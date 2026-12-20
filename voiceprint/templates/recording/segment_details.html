@@ -1,0 +1,38 @@
+<details class="segment-matches">
+<summary>候选匹配</summary>
+{% if segment.single_system_speaker %}
+<p>仅一位说话人，无可比较对象</p>
+{% elif segment.candidate_matches %}
+<ol>
+{% for name, similarity in segment.candidate_matches %}
+<li>{{ name }} <span>相似度 {{ '%.3f'|format(similarity) }}</span></li>
+{% endfor %}
+</ol>
+<p>区分度 {{ '%.3f'|format(segment.margin) if segment.margin is not none else '暂无' }}</p>
+{% else %}
+<p>暂无候选匹配证据。</p>
+{% endif %}
+</details>
+{% if segment.decisions %}
+<details class="segment-history">
+<summary>片段归属历史</summary>
+<ol>
+{% for item in segment.decisions %}
+<li><time>{{ item.created_at }}</time> · 人工 ·
+{% if item.action == 'restore' %}恢复系统判断 · {{ item.display_name }}
+{% elif item.action == 'confirm' %}已确认 · {{ item.display_name }}
+{% elif item.action == 'unidentified' %}无法识别
+{% elif not item.speaker_id %}旧版归属 · {{ item.legacy_person_name or '目标未记录' }}
+{% elif item.action == 'create' %}新建并归属 · {{ item.display_name }}
+{% else %}改归属 · {{ item.display_name }}
+{% endif %}
+{% if segment.effective_decision and item.id == segment.effective_decision.id %} · 当前生效{% endif %}
+</li>
+{% endfor %}
+</ol>
+</details>
+{% endif %}
+<details class="segment-quality">
+<summary>片段音质</summary>
+<p>质量分 {% if segment.quality_score is not none %}{{ '%.2f'|format(segment.quality_score) }} / 1{% else %}暂无{% endif %} · {% if segment.overlap_seconds is not none %}重叠 {{ '%.2f'|format(segment.overlap_seconds) }} 秒{% else %}重叠时长暂无{% endif %}</p>
+</details>

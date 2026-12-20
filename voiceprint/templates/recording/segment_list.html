@@ -1,0 +1,53 @@
+<div class="section-toolbar">
+<h2>转写片段 <small>{{ segments|length }} 段</small>
+</h2>
+<label>查看 <select id="segment-filter">
+<option value="all">全部片段</option>
+<option value="review">仅需确认</option>
+{% for person in overview %}
+<option value="{{ person.key }}">{{ person.name }}</option>
+{% endfor %}
+</select>
+</label>
+<span id="filter-status" role="status">
+</span>
+</div>
+<ol class="section-list">
+{% for segment in segments %}
+<li id="segment-{{ segment.id }}" class="section-row speaker-{{ segment.color }}" data-person="{{ segment.person_key }}" data-review="{{ 'yes' if segment.needs_confirmation else 'no' }}" data-start="{{ segment.start }}" data-end="{{ segment.end }}">
+<button class="segment play-section" data-start="{{ segment.start }}" data-end="{{ segment.end }}" aria-label="播放片段 {{ loop.index }}">▶</button>
+<div class="section-content">
+<div class="section-meta">
+<small>{{ '%.2f'|format(segment.start) }} – {{ '%.2f'|format(segment.end) }} 秒</small>
+{% if segment.confirmed %}
+<span class="segment-confirmed" role="img" title="已确认" aria-label="已确认">✓</span>
+{% endif %}
+<span class="person-chip">{{ segment.person_name }}</span>
+<button type="button" class="segment-reassign" aria-haspopup="dialog"
+        data-action="{{ url_for('segment_label',segment_id=segment.id) }}"
+        data-speaker="{{ segment.person_name }}">改归属</button>
+{% if segment.adjusted %}
+<span class="manual-mark">已手动调整</span>
+{% endif %}
+{% if segment.overlap %}
+<span class="overlap">重叠语音</span>
+{% endif %}
+{% if segment.needs_confirmation %}
+<span class="review-mark">需确认</span>
+{% if segment.carry_reason %}<span>{{ segment.carry_reason }}</span>{% endif %}
+<form class="segment-confirm" method="post" action="{{ url_for('segment_label',segment_id=segment.id) }}">
+<input type="hidden" name="csrf" value="{{ csrf_token }}">
+<button name="action" value="confirm">确认</button>
+</form>
+{% endif %}
+</div>
+<p>{{ segment.text or '（未识别出文字）' }}</p>
+{% include 'recording/segment_details.html' %}
+</div>
+</li>
+{% else %}
+<li>未检测到语音。</li>
+{% endfor %}
+</ol>
+<p id="empty-filter" hidden>没有符合条件的片段。</p>
+{% if segments %}{% include 'recording/segment_attribution.html' %}{% endif %}

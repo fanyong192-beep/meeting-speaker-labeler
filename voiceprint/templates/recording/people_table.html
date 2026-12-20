@@ -1,0 +1,53 @@
+<section class="people-overview{% if not library_features %} local-people{% endif %}" aria-label="本段人员">
+<h2>本段人员 <small>{{ overview|list|length }} 人 · 点击姓名即可编辑</small>
+</h2>
+{% for person in overview %}
+<div class="person-row speaker-{{ person.color }}{% if person.unidentified %} unidentified-person{% endif %}
+{% if person.unknown %}
+ unknown-person
+{% endif %}
+" data-person="{{ person.key }}">
+<button type="button" class="swatch filter-person" data-person="{{ person.key }}" aria-label="只看{{ person.name }}的片段">{{ person.name[0] }}</button>
+{% if person.person_id %}
+<details class="inline-name">
+<summary>{{ person.name }} <small>✎</small>
+</summary>
+<form method="post" action="{{ url_for('recording_person_rename',recording_id=recording.id,person_id=person.person_id) }}">
+<input type="hidden" name="csrf" value="{{ csrf_token }}">
+<input aria-label="人物姓名" name="name" value="{{ person.name }}" maxlength="100" required>
+<button>保存姓名</button>
+</form>
+</details>
+{% elif person.speaker_id %}
+<details class="inline-name">
+<summary><span>{{ person.name }}</span> <small>✎</small></summary>
+<form method="post" action="{{ url_for('local_speaker_rename', recording_id=recording.id, speaker_id=person.speaker_id) }}">
+<input type="hidden" name="csrf" value="{{ csrf_token }}">
+<input aria-label="说话人姓名" name="name" value="{{ person.name }}" maxlength="100" required>
+<button>保存姓名</button>
+</form>
+</details>
+{% else %}
+<button type="button" class="filter-person" data-person="{{ person.key }}">{{ person.name }}</button>
+{% endif %}
+<div class="person-confidence">
+{% if person.stability_tier %}<span class="stability-tier" data-tier="{{ person.stability_tier }}">{{ person.stability_tier }}</span>{% endif %}
+{% if library_features and not person.unidentified %}
+{% for source in person.speakers %}
+<button type="button" class="review-speaker" data-speaker="speaker-{{ source.id }}">核对说话人 {{ source.label + 1 }}</button>
+{% endfor %}
+{% endif %}
+</div>
+<span>{{ '%.1f'|format(person.seconds) }} 秒 · {{ person.count }} 段</span>
+<progress max="100" value="{{ person.share }}" aria-label="发言占比">
+</progress>
+<small>{{ '%.0f'|format(person.share) }}%</small>
+</div>
+{% endfor %}
+</section>
+
+{% if rename_history %}
+<details class="evidence"><summary>姓名修改历史</summary>
+<ol>{% for item in rename_history %}<li>{{ item.created_at }} · {{ item.old_name }} → {{ item.new_name }}</li>{% endfor %}</ol>
+</details>
+{% endif %}

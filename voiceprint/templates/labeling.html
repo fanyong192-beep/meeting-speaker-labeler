@@ -1,0 +1,25 @@
+{% extends 'workspace.html' %}
+{% block title %}标注页 · {{ recording.title or recording.filename }}{% endblock %}
+{% block heading %}录音工作区{% endblock %}
+{% block recording_content %}
+{% include 'recording/header.html' %}
+{% if recording.status == 'ready' %}
+{% if segments %}{% include 'recording/people_table.html' %}{% endif %}
+{% include 'recording/segment_list.html' %}
+{% include 'recording/player.html' %}
+{% if library_features %}{% include 'recording/speaker_evidence.html' %}{% endif %}
+<details class="evidence">
+<summary>录音音质与噪声分析</summary>
+{% if profile %}
+<p>质量分 {{ '%.2f'|format(profile.quality_score) }} / 1 · 语音占比 {{ '%.0f'|format(profile.speech_ratio * 100) }}%</p>
+{% if profile.quality_score < quality_threshold %}
+<p class="notice">录音音质较差，请谨慎核对。</p>
+{% endif %}
+{% else %}
+<p>噪声分析待补算。</p>
+{% endif %}
+</details>
+<script src="{{ url_for('static', filename='labeling.js') }}" defer>
+</script>
+{% endif %}
+{% endblock %}

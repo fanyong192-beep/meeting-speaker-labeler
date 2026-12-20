@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block heading %}合并为同一人？{% endblock %}
+{% block body %}
+<p>将此说话人的全部有效片段改给「{{ name }}」，每段都可以单独恢复系统判断。</p>
+<form method="post" action="{{ url_for('local_speaker_rename',recording_id=recording_id,speaker_id=speaker_id) }}">
+<input type="hidden" name="csrf" value="{{ csrf_token }}">
+<input type="hidden" name="name" value="{{ name }}">
+<input type="hidden" name="merge_target" value="{{ target }}">
+<button>确认合并</button>
+<a href="{{ url_for('labeling',recording_id=recording_id) }}">取消，保留原姓名</a>
+</form>
+{% endblock %}

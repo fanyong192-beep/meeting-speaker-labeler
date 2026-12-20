@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block heading %}{{ person.display_name }}{% endblock %}
+{% block body %}
+<p><a href="{{ url_for('persons') }}">人物库</a></p>
+{% if person.kind=='Unknown' %}<h2>可能重复</h2>{% for other in duplicates %}<p><a href="{{ url_for('person_detail',person_id=other.id) }}">{{ other.display_name }}</a> · 声纹分 {{ '%.6f'|format(other.score) }}</p>{% else %}<p>暂无高于复核下限的其他人物。</p>{% endfor %}{% endif %}
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><label>人物姓名 <input name="name" maxlength="100" required></label><button name="action" value="rename">保存姓名</button></form>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><label>合并至 <select name="target" required>{% for other in people %}<option value="{{ other.id }}">{{ other.display_name }}</option>{% endfor %}</select></label><label><input type="checkbox" name="confirmed" value="yes" required>确认移动全部样本与归属，来源人物将退役</label><button name="action" value="merge">合并人物</button></form>
+<h2>声纹样本</h2>
+{% for sample in samples %}<article><h3>样本 {{ sample.id }}</h3><audio controls preload="none" src="{{ url_for('sample_audio',sample_id=sample.id) }}"></audio>
+<p>{{ '%.2f'|format(sample.duration) }} 秒 · 来源 {{ '人工确认' if sample.provenance=='Human confirmation' else '自动注册' }}{% if sample.source_confirmation %} · 确认记录 {{ sample.source_confirmation }}{% endif %} · 质量 {{ '%.2f'|format(sample.quality_score) }}</p>
+<p>源录音 {{ sample.source_id }} · {% if sample.live_recording %}<a href="{{ url_for('labeling',recording_id=sample.live_recording) }}">{{ sample.source_title }}</a>{% else %}{{ sample.source_title }}（已删除）{% endif %}</p>
+<form method="post" action="{{ url_for('sample_action',sample_id=sample.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><label>移动至 <select name="target" required>{% for other in people %}<option value="{{ other.id }}">{{ other.display_name }}</option>{% endfor %}</select></label><button name="action" value="move">移动样本</button></form>
+<form method="post" action="{{ url_for('sample_action',sample_id=sample.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token }}"><label><input type="checkbox" name="confirmed" value="yes" required>确认移除，此样本音频和声纹证据将被抹除</label><button name="action" value="remove">移除样本</button></form>
+</article>{% else %}<p>暂无样本。</p>{% endfor %}
+<h2>归属录音与说话人</h2>{% for speaker in attributed %}<p><a href="{{ url_for('labeling',recording_id=speaker.recording_id,_anchor='speaker-'~speaker.id) }}">{{ speaker.title }} · 说话人 {{ speaker.label+1 }}</a></p>{% else %}<p>暂无归属录音。</p>{% endfor %}
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf_token }}"><label><input type="checkbox" name="confirmed" value="yes" required>确认删除人物，全部样本音频与声纹证据将被抹除，其说话人将变为无法识别</label><button name="action" value="delete">删除人物</button></form>
+{% endblock %}
