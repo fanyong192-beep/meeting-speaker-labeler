@@ -43,7 +43,7 @@ docker compose up -d --build
 几件事说明一下：
 
 - `setup.sh` 建好 `data/` 并把容器用户设成你自己。跳过这步的话 Docker 会用 root 建目录，容器写不进去，第一次启动就死在这里
-- 模型不随仓库分发，下载脚本自己拉四个模型共约 972MB，逐个校验 SHA-256，直接落到 Compose 挂载的位置。`--accept-model-licenses` 不是形式主义，SenseVoice 的权重协议有歧义，先读 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+- 模型不随仓库分发，下载脚本自己拉四个模型共约 972MB，逐个校验 SHA-256，直接落到 Compose 挂载的位置。`--accept-model-licenses` 不是形式主义，SenseVoice 的权重协议有歧义，先读 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。下载默认走 Hugging Face，国内实测它能连上但只有约 0.1MB/s，所以脚本发现一个源 25 秒后还不到 1MB/s 就会自己切到 ModelScope 镜像（同网实测 32MB/s，哈希一样），不用你干等
 - 没有预构建镜像，第一次构建要装整个依赖树，实测约 15 分钟（用了国内镜像）。国内用默认源会慢得多，`.env.example` 里有一行清华镜像的示例，取消注释就行
 - 录音、数据库和模型都在 `data/`，备份就是拷这个目录
 

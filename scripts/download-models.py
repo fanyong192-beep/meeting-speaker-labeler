@@ -16,8 +16,14 @@ file first, and files that already verify are skipped, so re-running
 is always safe. Standard library only, no account or token needed.
 
 The three FunASR models come from Hugging Face with ModelScope as a
-fallback mirror (same hashes either way). The pyannote ONNX
-segmentation model only has the Hugging Face source.
+fallback mirror (same hashes either way). A clean-build test from
+mainland China showed why the fallback can't wait for an error:
+Hugging Face answered happily and then delivered about 0.1 MB/s,
+which puts the 893 MB SenseVoice weights at roughly two and a half
+hours, while ModelScope on the same connection did 32 MB/s. So a
+source that's still crawling after 25 seconds gets abandoned in
+favour of the mirror. The pyannote ONNX segmentation model only has
+the Hugging Face source; it's under 6 MB, so it's allowed to crawl.
 """
 import argparse
 import hashlib
@@ -70,15 +76,27 @@ def sha256(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def fetch(url, destination, expected):
+class TooSlow(Exception):
+    pass
+
+
+def fetch(url, destination, expected, abandon_if_slow=False):
     temporary = destination.with_suffix(destination.suffix + '.part')
     request = urllib.request.Request(url, headers={'User-Agent': 'meeting-speaker-labeler model downloader'})
+    started = time.monotonic()
     with urllib.request.urlopen(request, timeout=120) as source, temporary.open('wb') as target:
         total = int(source.headers.get('Content-Length') or 0)
         done = 0
         while chunk := source.read(1024 * 1024):
             target.write(chunk)
             done += len(chunk)
+            elapsed = time.monotonic() - started
+            # Only judge big files, and only once the connection has had
+            # a fair chance to get going. 1 MB/s is generous: below it
+            # the largest model takes over fifteen minutes, and the
+            # mirror exists precisely for the networks where this happens.
+            if abandon_if_slow and total > 20 * 1024**2 and elapsed > 25 and done / elapsed < 1024**2:
+                raise TooSlow(f'{done / elapsed / 1024**2:.2f} MB/s after {elapsed:.0f}s')
             if total > 20 * 1024**2:
                 print(f'\r  {destination.name}: {done / 1024**2:.0f}/{total / 1024**2:.0f} MB', end='', flush=True)
     if total > 20 * 1024**2:
@@ -123,12 +141,19 @@ def main():
             continue
         destination.parent.mkdir(parents=True, exist_ok=True)
         last_error = None
-        for url in [u for u in (primary, fallback) if u]:
+        urls = [u for u in (primary, fallback) if u]
+        for position, url in enumerate(urls):
             for attempt in range(3):
                 try:
                     print(f'downloading {relative} from {url.split("/")[2]}')
-                    fetch(url, destination, expected)
+                    fetch(url, destination, expected, abandon_if_slow=position < len(urls) - 1)
                     last_error = None
+                    break
+                except TooSlow as error:
+                    # Retrying a slow source just wastes another 25
+                    # seconds; go straight to the mirror.
+                    last_error = error
+                    print(f'\n  too slow ({error}), switching to the mirror')
                     break
                 except Exception as error:  # network, HTTP, hash: try again, then the mirror
                     last_error = error

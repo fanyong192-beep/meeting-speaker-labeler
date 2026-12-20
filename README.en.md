@@ -43,7 +43,7 @@ Then open http://127.0.0.1:8653 .
 A few things worth knowing before you run those:
 
 - `setup.sh` creates `data/` and sets the container user to you. Skip it and Docker creates the directory as root, the container can't write to it, and the first start dies right there
-- The models don't ship with the repo. The download script fetches four of them, about 972MB in total, checks each one against a SHA-256, and puts them exactly where Compose mounts them. `--accept-model-licenses` isn't a formality: the licence on the SenseVoice weights is genuinely ambiguous, so read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) first
+- The models don't ship with the repo. The download script fetches four of them, about 972MB in total, checks each one against a SHA-256, and puts them exactly where Compose mounts them. `--accept-model-licenses` isn't a formality: the licence on the SenseVoice weights is genuinely ambiguous, so read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) first. Downloads start with Hugging Face; from mainland China that connects fine and then delivers about 0.1 MB/s, so if a source is still under 1 MB/s after 25 seconds the script switches itself to the ModelScope mirror (32 MB/s on the same connection, identical hashes) instead of leaving you to wait it out
 - There's no prebuilt image, so the first build installs the whole dependency tree. I measured about 15 minutes, and that was with mirrors in China. If you're in mainland China the default sources will be much slower; `.env.example` has a Tsinghua mirror example you can uncomment
 - Recordings, the database and the models all live in `data/`. A backup is a copy of that directory
 
