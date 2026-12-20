@@ -53,6 +53,10 @@ WORKDIR /app
 COPY voiceprint/ voiceprint/
 COPY scripts/ scripts/
 COPY README.md LICENSE THIRD_PARTY_NOTICES.md ./
+# COPY keeps the modes from your checkout. A clone under a tight umask
+# (027 and friends) gives 640 files, and the container user then can't
+# read its own code. Make the code readable no matter how it arrived.
+RUN chmod -R a+rX /app/voiceprint /app/scripts /app/README.md /app/LICENSE /app/THIRD_PARTY_NOTICES.md
 
 # Mount points must exist and be writable where the app writes:
 # .runtime (database, audio, queues) and .cache (model caches).

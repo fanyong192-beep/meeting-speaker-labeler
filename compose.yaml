@@ -52,16 +52,21 @@ services:
     # be that address, because the app also uses it as its Flask
     # TRUSTED_HOSTS entry — set it to 0.0.0.0 and every browser
     # request gets rejected for a bad Host header.
+    # The mkdir matters on a first run. The image contains
+    # /app/.runtime/tmp, but the data/runtime volume mounts over it,
+    # and gunicorn creates its worker tmp file before it imports the
+    # app that would have made the directory. Without this the web
+    # container restart-loops forever on a clean install — which is
+    # exactly what the clean-build test did.
     command:
-      - gunicorn
-      - --bind=0.0.0.0:8653
-      - --workers=1
-      - --threads=2
-      - --worker-tmp-dir=/app/.runtime/tmp
-      - --timeout=300
-      - --graceful-timeout=30
-      - --access-logfile=/dev/null
-      - voiceprint.server:app
+      - sh
+      - -c
+      - >-
+        mkdir -p /app/.runtime/tmp && exec gunicorn
+        --bind=0.0.0.0:8653 --workers=1 --threads=2
+        --worker-tmp-dir=/app/.runtime/tmp --timeout=300
+        --graceful-timeout=30 --access-logfile=/dev/null
+        voiceprint.server:app
     environment:
       <<: *env
       VOICEPRINT_BIND_HOST: ${VOICEPRINT_LAN_HOST:-127.0.0.1}

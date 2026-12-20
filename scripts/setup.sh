@@ -5,7 +5,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-mkdir -p data/runtime data/models data/cache
+# tmp/ especially: gunicorn wants it before the app gets a chance to
+# create it, and the volume mount hides the copy inside the image.
+mkdir -p data/runtime/tmp data/runtime/processing data/runtime/originals data/models data/cache
 
 if [ -f .env ]; then
     echo ".env already exists; leaving it alone."
