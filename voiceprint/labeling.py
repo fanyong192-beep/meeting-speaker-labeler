@@ -1,4 +1,5 @@
 """Human labeling reuses the identification sample gate and Library representation."""
+from voiceprint.i18n import t
 from pathlib import Path
 import subprocess
 import tempfile
@@ -17,17 +18,17 @@ class LabelingError(ValueError):
 
 class MergeRequired(LabelingError):
     def __init__(self, source, target):
-        super().__init__('已存在同名人物，请确认是否合并。')
+        super().__init__(t('已存在同名人物，请确认是否合并。'))
         self.source = source
         self.target = target
 
 
 def label_speaker(data, speaker_id, action, expected, person_id=None, name=''):
     if action not in ('confirm', 'select', 'create', 'rename', 'unidentified'):
-        raise LabelingError('请选择有效的标注操作。')
+        raise LabelingError(t('请选择有效的标注操作。'))
     name = name.strip()
     if action in ('create', 'rename') and (not name or len(name) > 100):
-        raise LabelingError('请输入 1–100 个字的人物姓名。')
+        raise LabelingError(t('请输入 1–100 个字的人物姓名。'))
     created = []
     removed = []
     try:
@@ -36,13 +37,13 @@ def label_speaker(data, speaker_id, action, expected, person_id=None, name=''):
             speaker = db.execute('''SELECT s.*,r.original_path,r.status recording_status
                 FROM speakers s JOIN recordings r ON r.id=s.recording_id WHERE s.id=?''', (speaker_id,)).fetchone()
             if speaker is None or speaker['recording_status'] != 'ready':
-                raise LabelingError('说话人不存在或录音尚未就绪。')
+                raise LabelingError(t('说话人不存在或录音尚未就绪。'))
             latest = db.execute('SELECT id FROM attributions WHERE speaker_id=? ORDER BY id DESC LIMIT 1',
                                 (speaker_id,)).fetchone()
             if str(latest['id'] if latest else 0) != str(expected):
-                raise LabelingError('归属已更新，请刷新页面后重新核对。')
+                raise LabelingError(t('归属已更新，请刷新页面后重新核对。'))
             if action == 'confirm' and speaker['attribution_status'] is None:
-                raise LabelingError('暂无可确认的归属，请选择人物或标记为无法识别。')
+                raise LabelingError(t('暂无可确认的归属，请选择人物或标记为无法识别。'))
             target = speaker['attribution_person_id']
             if action in ('create', 'rename'):
                 duplicate = db.execute("SELECT id FROM persons WHERE kind='Named' AND retired_at IS NULL AND display_name=?", (name,)).fetchone()
@@ -51,19 +52,19 @@ def label_speaker(data, speaker_id, action, expected, person_id=None, name=''):
                     if person and person['kind'] == 'Unknown':
                         raise MergeRequired(target, duplicate['id'])
                 if duplicate:
-                    raise LabelingError('已存在同名的已命名人物，请选择该人物。请在人物库使用合并操作。')
+                    raise LabelingError(t('已存在同名的已命名人物，请选择该人物。请在人物库使用合并操作。'))
             if action == 'create':
                 target = db.execute("INSERT INTO persons(kind,display_name,created_by) VALUES ('Named',?,'human')", (name,)).lastrowid
             elif action == 'rename':
                 person = db.execute('SELECT * FROM persons WHERE id=?', (target,)).fetchone()
                 if person is None or person['kind'] != 'Unknown':
-                    raise LabelingError('只能为当前归属的未知人物原位命名。')
+                    raise LabelingError(t('只能为当前归属的未知人物原位命名。'))
                 db.execute("UPDATE persons SET kind='Named',display_name=? WHERE id=?", (name, target))
                 db.execute('INSERT INTO person_name_history(person_id,old_name,new_name,changed_by) VALUES (?,?,?,?)',
                            (target, person['display_name'], name, 'human'))
             elif action == 'select':
                 if not db.execute('SELECT 1 FROM persons WHERE id=? AND retired_at IS NULL', (person_id,)).fetchone():
-                    raise LabelingError('请选择列表中的现有人物。')
+                    raise LabelingError(t('请选择列表中的现有人物。'))
                 target = person_id
             elif action == 'unidentified':
                 target = None
@@ -90,7 +91,7 @@ def label_speaker(data, speaker_id, action, expected, person_id=None, name=''):
                     if sum(span['end'] - span['start'] for span in spans) >= 3:
                         original = (data / speaker['original_path']).resolve()
                         if not original.is_relative_to((data / 'originals').resolve()):
-                            raise LabelingError('录音路径无效。')
+                            raise LabelingError(t('录音路径无效。'))
                         directory = data / 'voice-samples'
                         directory.mkdir(mode=0o700, exist_ok=True)
                         model = db.execute('SELECT model_identity FROM library_state WHERE id=1').fetchone()[0]

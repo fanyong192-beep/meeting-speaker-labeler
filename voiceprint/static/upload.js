@@ -4,7 +4,7 @@ function submitRecordingUpload(files) {
     if (!files.length || uploadButton.disabled) return;
     if (files.length !== 1) {
         const message = document.getElementById("drop-message");
-        message.textContent = "请一次上传一个录音文件。";
+        message.textContent = window.uiText("请一次上传一个录音文件。");
         message.hidden = false;
         return;
     }

@@ -24,6 +24,7 @@ x-app: &app
   cap_drop:
     - ALL
   environment: &env
+    VOICEPRINT_TIMEZONE: "${VOICEPRINT_TIMEZONE:-Asia/Shanghai}"
     VOICEPRINT_LIBRARY_FEATURES: "${VOICEPRINT_LIBRARY_FEATURES:-0}"
     HF_HUB_OFFLINE: "1"
     CUDA_VISIBLE_DEVICES: ""

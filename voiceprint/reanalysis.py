@@ -1,4 +1,5 @@
 """Time-based carry-over within the transcript replacement transaction."""
+from voiceprint.speaker_names import speaker_name
 
 
 def match_speakers(old_spans, new_spans):
@@ -35,8 +36,10 @@ def match_speakers(old_spans, new_spans):
 
 
 def snapshot_speakers(db, recording_id):
-    speakers = db.execute("""SELECT *, COALESCE(display_name, '说话人 ' || (label+1)) AS name
-        FROM speakers WHERE recording_id=? AND origin='system' AND label>=0""", (recording_id,)).fetchall()
+    speakers = [dict(row) for row in db.execute("""SELECT *
+        FROM speakers WHERE recording_id=? AND origin='system' AND label>=0""", (recording_id,))]
+    for speaker in speakers:
+        speaker['name'] = speaker_name(speaker['display_name'], speaker['default_number'], speaker['label'], lang='zh')
     spans = db.execute("""SELECT g.speaker_id,g.start,g.end FROM segments g JOIN speakers s ON s.id=g.speaker_id
         WHERE g.recording_id=? AND s.origin='system' AND s.label>=0""", (recording_id,)).fetchall()
     return speakers, [tuple(row) for row in spans]
@@ -46,31 +49,25 @@ def carry_speakers(db, recording_id, snapshot, speakers, transcript, decisions):
     old_speakers, old_spans = snapshot
     matches = match_speakers(old_spans, [(speakers[s['speaker']], s['start'], s['end']) for s in transcript])
     old_by_id = {old['id']: old for old in old_speakers}
-    target_names = {target: old_by_id[source]['name'] for source, target in matches.items()}
-    reserved = {row['name'] for row in db.execute("""SELECT COALESCE(display_name,
-        '说话人 ' || (label+1)) AS name FROM speakers
-        WHERE recording_id=? AND origin='human'""", (recording_id,))}
-    reserved.update(target_names.values())
+    # Preserve explicit names and default numbers as separate identity fields.
+    identities = {target: (old_by_id[source]['display_name'], old_by_id[source]['default_number'])
+                  for source, target in matches.items()}
+    reserved = {number for name, number in identities.values() if name is None}
     for label, target in speakers.items():
-        if target in target_names:
+        if target in identities:
             continue
-        base = f'说话人 {label + 1}'
-        name = base
-        suffix = 1
-        while name in reserved:
-            suffix += 1
-            name = f'{base}（{suffix}）'
-        target_names[target] = name
-        reserved.add(name)
-    # Temporarily remove these rows from the partial name index. Historical rows
-    # remain hidden and keep their original names for audit.
+        number = label + 1
+        while number in reserved:
+            number += 1
+        identities[target] = (None, number)
+        reserved.add(number)
+    # Remove active rows from partial indexes while swapping identity fields.
     for target in speakers.values():
-        db.execute('UPDATE speakers SET label=?,display_name=NULL WHERE id=?', (-target - 1, target))
-    for target, name in target_names.items():
-        label = next(label for label, speaker_id in speakers.items() if speaker_id == target)
-        base = f'说话人 {label + 1}'
-        db.execute('UPDATE speakers SET display_name=? WHERE id=?', (None if name == base else name, target))
-        db.execute('UPDATE speakers SET label=? WHERE id=?', (label, target))
+        db.execute('UPDATE speakers SET label=? WHERE id=?', (-target - 1, target))
+    for label, target in speakers.items():
+        name, number = identities[target]
+        db.execute('UPDATE speakers SET display_name=?,default_number=?,label=? WHERE id=?',
+                   (name, number, label, target))
     for old in old_speakers:
         target = matches.get(old['id'])
         if target is None:
@@ -101,11 +98,8 @@ def snapshot_decisions(db, recording_id):
 
 def replace_system_speakers(db, recording_id):
     db.execute('DELETE FROM segments WHERE recording_id=?', (recording_id,))
-    retained = db.execute("SELECT id,label,display_name FROM speakers WHERE recording_id=? AND origin='system'",
-                          (recording_id,)).fetchall()
-    for speaker in retained:
-        db.execute("""UPDATE speakers SET display_name=COALESCE(display_name,?),label=? WHERE id=?""",
-                   (f"说话人 {speaker['label'] + 1}", -speaker['id'] - 1, speaker['id']))
+    db.execute("""UPDATE speakers SET label=-id-1
+        WHERE recording_id=? AND origin='system' AND label>=0""", (recording_id,))
 
 
 def carry_decisions(db, recording_id, decisions):

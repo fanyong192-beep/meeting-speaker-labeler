@@ -1,3 +1,4 @@
+from voiceprint.i18n import t, language, display_timezone, MESSAGES, LANGUAGE_COOKIE, LANGUAGES, time_format
 import hashlib
 import ipaddress
 import json
@@ -12,7 +13,6 @@ import subprocess
 import tempfile
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
-from zoneinfo import ZoneInfo
 
 from flask import g, Flask, Request, abort, redirect, render_template, request, url_for, send_file
 from werkzeug.exceptions import HTTPException
@@ -26,6 +26,7 @@ from voiceprint.quality import threshold, clean_spans, clean_seconds
 from voiceprint.library import mutate_person, mutate_sample, delete_recording
 from voiceprint.identification import _voiceprint, score_cosine
 from voiceprint.transcript_export import format_export
+from voiceprint.speaker_names import person_name, speaker_name
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULTS = {"max_upload_bytes": 1_000_000_000, "disk_warn_percent": 80, "disk_refuse_percent": 95}
@@ -34,7 +35,7 @@ EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus"}
 
 class InsufficientStorage(HTTPException):
     code = 507
-    description = "磁盘使用率超过拒绝阈值，请释放空间后重试。"
+    description = t('磁盘使用率超过拒绝阈值，请释放空间后重试。')
 
 
 def initialize(data):
@@ -80,7 +81,7 @@ def create_app(data_dir=None):
 
     app = Flask(__name__)
     app.request_class = UploadRequest
-    # No accounts, no cookies. The CSRF token is random per process
+    # The language cookie stores only a UI preference. The CSRF token is random per process
     # and only ever appears in pages this app serves, which is what
     # stops another site from posting forms through a visitor's
     # browser. One-time notices ride the redirect URL instead of a
@@ -98,14 +99,31 @@ def create_app(data_dir=None):
         g.notice = token
 
     app.add_template_filter(recording_status, "recording_status")
+    app.add_template_filter(person_name, "person_name")
 
     @app.context_processor
     def template_context():
         item = notices.pop(request.args.get("notice", ""), None)
         fresh = item and datetime.now(timezone.utc).timestamp() - item[1] <= 600
-        return dict(library_features=library_features,
+        return dict(t=t, language=language(),
+                    timezone_label=t('北京时间') if str(display_timezone()) == 'Asia/Shanghai' else str(display_timezone()),
+                    ui_messages=MESSAGES if language() == 'en' else {key: key for key in MESSAGES},
+                    library_features=library_features,
                     csrf_token=app.config["CSRF_TOKEN"],
-                    notices=[item[0]] if fresh else [])
+                    notices=[t(item[0])] if fresh else [])
+
+    @app.post('/language')
+    def set_language():
+        selected = request.form.get('language')
+        if selected not in LANGUAGES:
+            abort(400)
+        destination = request.form.get('next', '/')
+        if not destination.startswith('/') or destination.startswith('//') or '\\' in destination or any(ord(char) < 32 for char in destination):
+            destination = '/'
+        response = redirect(destination, code=303)
+        response.set_cookie(LANGUAGE_COOKIE, selected, max_age=365 * 24 * 3600,
+                            httponly=True, secure=request.is_secure, samesite='Lax')
+        return response
 
     def settings():
         path = data / "settings.json"
@@ -130,13 +148,16 @@ def create_app(data_dir=None):
     @app.before_request
     def protect():
         # Validate Host before anything builds URLs from it.
-        request.host
+        try:
+            request.host
+        except HTTPException:
+            return app.response_class(t('请求无效，请检查文件或刷新页面。'), status=400, mimetype='text/plain; charset=utf-8')
         # Also reject public peers if an upstream router forwards the LAN port.
         peer = ipaddress.ip_address(request.remote_addr or "127.0.0.1")
         allowed = (ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_network("192.168.0.0/16"),
                    ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("172.16.0.0/12"))
         if not any(peer in network for network in allowed):
-            abort(403, "仅限内网或 VPN 访问。")
+            abort(403, t('仅限内网或 VPN 访问。'))
         if not library_features and (
             request.path.startswith(('/persons', '/samples', '/speakers/'))
             or request.path == '/speakers'
@@ -150,7 +171,7 @@ def create_app(data_dir=None):
         if request.method == "POST" and request.endpoint:
             token = request.headers.get("X-CSRF-Token") or request.form.get("csrf", "")
             if not secrets.compare_digest(token, app.config["CSRF_TOKEN"]):
-                abort(400, "页面已过期，请刷新后重试。")
+                abort(400, t('页面已过期，请刷新后重试。'))
 
     @app.after_request
     def headers(response):
@@ -159,6 +180,7 @@ def create_app(data_dir=None):
             base, _, fragment = response.location.partition("#")
             joiner = "&" if "?" in base else "?"
             response.location = f"{base}{joiner}notice={notice}" + (f"#{fragment}" if fragment else "")
+        response.headers["Content-Language"] = language()
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -167,25 +189,25 @@ def create_app(data_dir=None):
 
     @app.errorhandler(HTTPException)
     def error(exc):
-        messages = {413: "文件超过上传大小限制。", 400: "请求无效，请检查文件或刷新页面。",
-                    404: "页面不存在。", 405: "不支持此操作。"}
-        message = exc.description if exc.code in (415, 422, 507, 403) else messages.get(exc.code, "请求失败，请重试。")
+        messages = {413: t('文件超过上传大小限制。'), 400: t('请求无效，请检查文件或刷新页面。'),
+                    404: t('页面不存在。'), 405: t('不支持此操作。')}
+        message = t(exc.description) if exc.code in (415, 422, 507, 403) else messages.get(exc.code, t('请求失败，请重试。'))
         return render_template("error.html", message=message), exc.code
 
     @app.errorhandler(OSError)
     def storage_error(exc):
         app.logger.error("Storage operation failed (errno=%s)", exc.errno)
-        message = "存储暂时不可用，请检查磁盘空间后重试。"
+        message = t('存储暂时不可用，请检查磁盘空间后重试。')
         return render_template("error.html", message=message), 503
 
     @app.template_filter('beijing_time')
     def beijing_time(value):
         if not value:
-            return '录制时间未知'
+            return t('录制时间未知')
         moment = datetime.fromisoformat(value.replace('Z', '+00:00'))
         if moment.tzinfo is None:
             moment = moment.replace(tzinfo=timezone.utc)
-        return moment.astimezone(ZoneInfo('Asia/Shanghai')).strftime('%Y-%m-%d %H:%M')
+        return moment.astimezone(display_timezone()).strftime(time_format())
 
     @app.template_filter('recording_duration')
     def recording_duration(value):
@@ -241,7 +263,7 @@ def create_app(data_dir=None):
         get_recording(recording_id)
         title = request.form.get('title', '').strip()
         if not title:
-            abort(422, description='标题不能为空。')
+            abort(422, description=t('标题不能为空。'))
         with connect() as db:
             db.execute('UPDATE recordings SET title=? WHERE id=?', (title, recording_id))
         return redirect(url_for('labeling', recording_id=recording_id), code=303)
@@ -266,8 +288,9 @@ def create_app(data_dir=None):
         for segment in segments:
             segment['decisions'] = []
         for item in db.execute("""SELECT a.*,
-            COALESCE(s.display_name, '说话人 ' || (s.label + 1)) AS display_name
-            FROM segment_attributions a LEFT JOIN speakers s ON s.id=a.speaker_id
+            ui_speaker_name(s.display_name,s.default_number,s.label) AS display_name,
+            s.display_name AS explicit_name,s.default_number AS speaker_default_number,
+            s.label AS speaker_label FROM segment_attributions a LEFT JOIN speakers s ON s.id=a.speaker_id
             WHERE a.recording_id=? AND a.segment_id IS NOT NULL ORDER BY a.id DESC""", (recording_id,)):
             by_id[item['segment_id']]['decisions'].append(item)
         for segment in segments:
@@ -283,30 +306,31 @@ def create_app(data_dir=None):
 
     def speaker_evidence_data(db, recording_id, segments, minimum):
         speakers = [dict(speaker) for speaker in db.execute(
-            '''SELECT * FROM speakers WHERE recording_id=? AND origin='system' AND label>=0 ORDER BY
+            '''SELECT *,ui_speaker_name(display_name,default_number,label) AS localized_name
+                FROM speakers WHERE recording_id=? AND origin='system' AND label>=0 ORDER BY
                 CASE tier WHEN 'Human review' THEN 0 WHEN 'Agent review' THEN 1 ELSE 2 END,label''', (recording_id,))]
         for speaker in speakers:
             speaker['candidates'] = [dict(candidate) for candidate in db.execute(
-                '''SELECT persons.id person_id,persons.display_name,persons.kind,candidates.voice_score FROM candidates
+                '''SELECT persons.id person_id,persons.display_name,persons.kind,persons.unknown_number,candidates.voice_score FROM candidates
                    JOIN persons ON persons.id=candidates.person_id
                    WHERE candidates.speaker_id=? AND persons.retired_at IS NULL ORDER BY candidates.voice_score DESC LIMIT 3''',
                 (speaker['id'],))]
-            speaker['history'] = [dict(item) for item in db.execute('''SELECT a.*,p.display_name
+            speaker['history'] = [dict(item) for item in db.execute('''SELECT a.*,p.display_name,p.kind,p.unknown_number
                 FROM attributions a LEFT JOIN persons p ON p.id=a.person_id
                 WHERE a.speaker_id=? ORDER BY a.id DESC''', (speaker['id'],))]
             for item in speaker['history']:
                 weights = json.loads(item['weights']) if item['weights'] else {}
                 item['weight_labels'] = []
                 for person_id, value in weights.items():
-                    person = db.execute('SELECT display_name FROM persons WHERE id=?', (person_id,)).fetchone()
-                    item['weight_labels'].append(dict(name=person['display_name'] if person else f'人物 {person_id}', value=value))
+                    person = db.execute('SELECT display_name,kind,unknown_number FROM persons WHERE id=?', (person_id,)).fetchone()
+                    item['weight_labels'].append(dict(name=person_name(person) if person else t('人物 {value0}', value0=person_id), value=value))
             speaker['latest_id'] = speaker['history'][0]['id'] if speaker['history'] else 0
             if speaker['attribution_person_id']:
-                person = db.execute('SELECT display_name,kind FROM persons WHERE id=?',
+                person = db.execute('SELECT display_name,kind,unknown_number FROM persons WHERE id=?',
                                     (speaker['attribution_person_id'],)).fetchone()
-                speaker['attribution_name'] = person['display_name'] if person else None
+                speaker['attribution_name'] = person_name(person) if person else None
                 speaker['attribution_kind'] = person['kind'] if person else None
-        people = [dict(item) for item in db.execute('SELECT id,display_name,kind FROM persons WHERE retired_at IS NULL ORDER BY display_name,id')]
+        people = [dict(item) for item in db.execute('SELECT id,display_name,kind,unknown_number FROM persons WHERE retired_at IS NULL ORDER BY display_name,id')]
         for speaker in speakers:
             spans = [span for span in segments if span['speaker_id'] == speaker['id']]
             speaker['excerpts'] = clean_spans(spans, minimum)[:3]
@@ -316,6 +340,7 @@ def create_app(data_dir=None):
         return dict(speakers=speakers, people=people)
 
     def people_table_data(segments, speakers, people, local_speakers, minimum):
+        evidence_speakers = {speaker['id']: speaker for speaker in speakers}
         overview = {}
         by_speaker = {speaker['id']: speaker for speaker in speakers}
         by_person = {person['id']: person for person in people}
@@ -336,7 +361,7 @@ def create_app(data_dir=None):
                 speaker['attribution_status'] == 'confirmed' and speaker['attribution_decider'] == 'human'
                 and not person)
             key = f'p{person_id}' if person else ('unidentified' if unidentified else f's{target}')
-            name = person['display_name'] if person else ('无法识别' if unidentified else local_by_id[target]['display_name'])
+            name = person_name(person) if person else (t('无法识别') if unidentified else local_by_id[target]['display_name'])
             segment.update(person_key=key, person_name=name, color=(person_id if person else (target or system_id)) % 8)
             entry = overview.setdefault(key, dict(key=key, name=name, person_id=person_id if person else None,
                 speaker_id=None if unidentified or person else target, unidentified=unidentified,
@@ -347,6 +372,8 @@ def create_app(data_dir=None):
             if segment['needs_confirmation']:
                 entry['flagged_seconds'] += segment['end'] - segment['start']
             if speaker and not segment['adjusted'] and speaker not in entry['speakers']:
+                if 'localized_name' not in speaker:
+                    speaker = dict(speaker, localized_name=local_by_id[speaker['id']]['display_name'])
                 entry['speakers'].append(speaker)
         used_colors = {entry['color'] for entry in overview.values() if entry['person_id']}
         for entry in overview.values():
@@ -395,9 +422,10 @@ def create_app(data_dir=None):
             header['has_export_text'] = any((segment['text'] or '').strip() for segment in segments)
             minimum = threshold(db)
             evidence = dict(speakers=[], people=[])
-            local_speakers = db.execute("""SELECT id,origin,label,clean_speech_seconds,
-                COALESCE(display_name, '说话人 ' || (label + 1)) AS display_name
+            local_speakers = db.execute("""SELECT id,origin,label,clean_speech_seconds,default_number,display_name,
+                ui_speaker_name(display_name,default_number,label) AS localized_name
                 FROM speakers WHERE recording_id=? ORDER BY label IS NULL,label,id""", (recording_id,)).fetchall()
+            local_speakers = [dict(speaker, display_name=speaker_name(speaker['display_name'], speaker['default_number'], speaker['label'])) for speaker in local_speakers]
             visible_ids = {segment['speaker_id'] for segment in segments}
             visible_ids.update(segment['effective_decision']['speaker_id'] for segment in segments
                                if segment['effective_decision'])
@@ -442,8 +470,8 @@ def create_app(data_dir=None):
                 if decision and decision['action'] in ('restore', 'confirm'):
                     decision = None
                 segment['decision'] = decision
-            speakers = [dict(item) for item in db.execute('''SELECT id,label,origin,COALESCE(display_name,
-                '说话人 ' || (label + 1)) display_name FROM speakers WHERE recording_id=?''', (recording_id,))]
+            speakers = [dict(item) for item in db.execute('''SELECT id,label,origin,display_name,default_number FROM speakers WHERE recording_id=?''', (recording_id,))]
+            speakers = [dict(item, display_name=speaker_name(item['display_name'], item['default_number'], item['label'])) for item in speakers]
             count = confirmation_view(db, recording_id, segments, speakers, delta)['confirmation_count']
         moment = datetime.now(timezone.utc).isoformat()
         body, filename, has_text = format_export(dict(row), segments, speakers, moment, count)
@@ -461,8 +489,8 @@ def create_app(data_dir=None):
                 request.form.get('speaker_id', type=int), request.form.get('name', ''))
         except LabelingError as exc:
             abort(422, str(exc))
-        flash({'restore': '已恢复系统判断。', 'confirm': '已确认系统判断。'}.get(
-            request.form.get('action'), '片段归属已保存。'))
+        flash({'restore': t('已恢复系统判断。'), 'confirm': t('已确认系统判断。')}.get(
+            request.form.get('action'), t('片段归属已保存。')))
         return redirect(url_for('labeling', recording_id=recording_id, _anchor=f'segment-{segment_id}'), code=303)
 
     @app.post('/recordings/<int:recording_id>/local-speakers/<int:speaker_id>/rename')
@@ -478,7 +506,7 @@ def create_app(data_dir=None):
         if target is not None:
             return render_template('recording/speaker_merge.html', recording_id=recording_id,
                                    speaker_id=speaker_id, name=name.strip(), target=target)
-        flash('说话人调整已保存。')
+        flash(t('说话人调整已保存。'))
         return redirect(url_for('labeling', recording_id=recording_id), code=303)
 
     def recording_person_rename(recording_id, person_id):
@@ -488,7 +516,7 @@ def create_app(data_dir=None):
             mutate_person(data, person_id, 'rename', name=request.form.get('name', ''))
         except LabelingError as exc:
             abort(422, str(exc))
-        flash('人物名称已保存，样本和历史已保留。')
+        flash(t('人物名称已保存，样本和历史已保留。'))
         return redirect(url_for('labeling', recording_id=recording_id), code=303)
 
     def human_label(speaker_id):
@@ -502,12 +530,12 @@ def create_app(data_dir=None):
         except LabelingError as exc:
             abort(422, str(exc))
         except (subprocess.SubprocessError, ValueError):
-            abort(422, '无法保存声纹样本，请检查录音后重试。')
+            abort(422, t('无法保存声纹样本，请检查录音后重试。'))
         with connect() as db:
             adjusted = db.execute('''SELECT 1 FROM segments g JOIN segment_attributions a
                 ON a.id=(SELECT MAX(id) FROM segment_attributions WHERE segment_id=g.id)
                 WHERE g.speaker_id=? AND a.action NOT IN ('restore','confirm') LIMIT 1''', (speaker_id,)).fetchone()
-        flash('人工标注已保存。此说话人含手动调整片段，本次未写入声纹样本。' if adjusted else '人工标注已保存。')
+        flash(t('人工标注已保存。此说话人含手动调整片段，本次未写入声纹样本。') if adjusted else t('人工标注已保存。'))
         return redirect(url_for('labeling', recording_id=recording_id, _anchor=f'speaker-{speaker_id}'), code=303)
 
     def persons():
@@ -521,7 +549,7 @@ def create_app(data_dir=None):
                 (SELECT MAX(r.uploaded_at) FROM speakers s JOIN recordings r ON r.id=s.recording_id
                     WHERE s.attribution_person_id=p.id) last_heard
                 FROM persons p WHERE retired_at IS NULL ORDER BY p.unknown_number,p.display_name,p.id""")]
-            samples = db.execute('SELECT v.*,p.display_name FROM voice_samples v JOIN persons p ON p.id=v.person_id ORDER BY v.id').fetchall()
+            samples = db.execute('SELECT v.*,p.display_name,p.kind,p.unknown_number FROM voice_samples v JOIN persons p ON p.id=v.person_id ORDER BY v.id').fetchall()
             version = db.execute('SELECT library_version FROM library_state WHERE id=1').fetchone()[0]
             settings = {row['name']: row['value'] for row in db.execute('SELECT * FROM identification_settings')}
         return render_template('persons.html', people=people, tab=tab, version=version, settings=settings, samples=samples)
@@ -548,7 +576,7 @@ def create_app(data_dir=None):
                     if candidate is not None:
                         score = score_cosine(vector, candidate)
                         if score > low:
-                            duplicates.append(dict(id=other['id'], display_name=other['display_name'], score=score))
+                            duplicates.append(dict(id=other['id'], display_name=person_name(other), score=score))
                 duplicates.sort(key=lambda item: (-item['score'], item['id']))
         return render_template('person.html', person=person, samples=samples, people=people, attributed=attributed, duplicates=duplicates)
 
@@ -590,7 +618,7 @@ def create_app(data_dir=None):
     @app.post('/recordings/<int:recording_id>/delete')
     def recording_delete(recording_id):
         if not library_features and request.form.get('confirmed') != 'yes':
-            abort(422, '删除后录音、转写和所有调整都将永久清除。')
+            abort(422, t('删除后录音、转写和所有调整都将永久清除。'))
         try:
             delete_recording(data, recording_id, request.form.get('confirmed') == 'yes')
         except LabelingError as exc:
@@ -617,7 +645,7 @@ def create_app(data_dir=None):
             if row['status'] not in ('ready', 'failed'):
                 abort(409)
             if row['status'] == 'ready' and request.form.get('confirmed') != 'yes':
-                abort(422, '请确认重新分析此录音。')
+                abort(422, t('请确认重新分析此录音。'))
             db.execute("""UPDATE recordings SET status='queued',queued_at=?,
                 failure_stage=NULL,failure_reason=NULL WHERE id=?""",
                 (datetime.now(timezone.utc).isoformat(), recording_id))
@@ -628,7 +656,7 @@ def create_app(data_dir=None):
         disk_guard()
         uploaded = request.files.get("audio")
         if not uploaded or Path(uploaded.filename).suffix.lower() not in EXTENSIONS:
-            abort(415, "请选择 wav、mp3、m4a/aac、flac 或 ogg/opus 音频文件。")
+            abort(415, t('请选择 wav、mp3、m4a/aac、flac 或 ogg/opus 音频文件。'))
         filename = uploaded.filename.replace("\\", "/").split("/")[-1][:255]
         title = Path(filename).stem
         uploaded_at = datetime.now(timezone.utc).isoformat()
@@ -661,9 +689,9 @@ def create_app(data_dir=None):
                 if not math.isfinite(duration) or duration <= 0:
                     raise ValueError("Invalid duration")
             except (subprocess.SubprocessError, ValueError, KeyError, StopIteration):
-                abort(422, "文件不是有效音频，或无法读取时长。")
+                abort(422, t('文件不是有效音频，或无法读取时长。'))
             if duration > 3 * 60 * 60:
-                abort(422, "录音超过 3 小时，请缩短后再上传。")
+                abort(422, t('录音超过 3 小时，请缩短后再上传。'))
             recorded_at = uploaded_at
             metadata_times = [info.get("format", {}).get("tags", {}).get("creation_time")]
             metadata_times.extend(s.get("tags", {}).get("creation_time") for s in streams)
@@ -687,8 +715,8 @@ def create_app(data_dir=None):
                     recorded_time = datetime.fromisoformat(existing["recorded_at"] or existing["uploaded_at"])
                     if recorded_time.tzinfo is None:
                         recorded_time = recorded_time.replace(tzinfo=timezone.utc)
-                    display_time = recorded_time.astimezone(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
-                    flash(f"这段录音已上传过（{existing['title'] or existing['filename']}，{display_time}），已为你打开")
+                    display_time = recorded_time.astimezone(display_timezone()).strftime(("%Y-%m-%d %H:%M:%S" if language() == "zh" else "%m/%d/%Y %I:%M:%S %p"))
+                    flash(t('这段录音已上传过（{value0}，{value1}），已为你打开', value0=existing['title'] or existing['filename'], value1=display_time))
                 else:
                     disk_guard()
                     os.replace(temporary, destination)
@@ -705,9 +733,7 @@ def create_app(data_dir=None):
                         destination.unlink(missing_ok=True)
                         raise
                     recording_id = cursor.lastrowid
-                    flash("录音上传成功，正在排队。")
-            if request.path.startswith('/api/'):
-                return jsonify(id=recording_id, status=get_recording(recording_id)['status']), 200 if existing else 201
+                    flash(t('录音上传成功，正在排队。'))
             return redirect(url_for("labeling", recording_id=recording_id), code=303)
         finally:
             if temporary:

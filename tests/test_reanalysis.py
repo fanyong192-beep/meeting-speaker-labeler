@@ -150,7 +150,8 @@ def test_snapshot_uses_segment_times_and_matched_history_targets_follow(case):
         assert len(snap) == 1 and (snap[0]['start'], snap[0]['end']) == (0, 12)
     save(case, [(0, 12)])
     assert rows(case)[0]['target'] == other
-    assert '被取代的旧目标' in page(case)
+    # The old target is removed after its decision is carried to the new identity.
+    assert '被取代的旧目标' not in page(case)
     with connect(data) as db:
         # Matched identity carries the superseded history target to the new row.
         assert db.execute('SELECT speaker_id FROM segment_attributions ORDER BY id LIMIT 1').fetchone()[0] == rows(case)[0]['speaker_id']

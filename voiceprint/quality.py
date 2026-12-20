@@ -6,6 +6,7 @@ The score is relative energy contrast against that percentile, penalized for
 clipping. This conservative proxy measures relative energy contrast.
 Stationary speech and noise remain ambiguous.
 """
+from voiceprint.i18n import t
 import argparse
 import json
 import math
@@ -175,13 +176,13 @@ def profile(work):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='调整质量门槛并重新计算现有说话人的干净语音时长')
+    parser = argparse.ArgumentParser(description=t('调整质量门槛并重新计算现有说话人的干净语音时长'))
     parser.add_argument('--data-dir', type=Path, default=Path(__file__).resolve().parents[1] / '.runtime')
     parser.add_argument('--threshold', type=float, required=True)
     args = parser.parse_args()
     migrate(args.data_dir)
     set_threshold(args.data_dir, args.threshold)
-    print('质量门槛及干净语音时长已更新。')
+    print(t('质量门槛及干净语音时长已更新。'))
 
 
 if __name__ == '__main__':

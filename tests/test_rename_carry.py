@@ -83,7 +83,12 @@ def test_hidden_default_target_does_not_reserve_visible_name(case):
     save(case, [(20, 30)])
     assert '说话人 1（2）' not in page(case)
     with connect(case[1]) as db:
-        assert db.execute('SELECT display_name FROM speakers WHERE id=?', (case[3],)).fetchone()[0] == '说话人 1'
+        # Hidden default targets retain a numeric identity, with localized display.
+        from voiceprint.speaker_names import speaker_name
+        row = db.execute('SELECT display_name,default_number,label FROM speakers WHERE id=?', (case[3],)).fetchone()
+        assert row['display_name'] is None and row['default_number'] == 1
+        assert speaker_name(*row, lang='zh') == '说话人 1'
+        assert speaker_name(*row, lang='en') == 'Speaker 1'
 
 
 def test_unmatched_rename_archive_survives_speaker_deletion(case):

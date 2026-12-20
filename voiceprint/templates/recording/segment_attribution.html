@@ -1,26 +1,26 @@
 <dialog class="segment-dialog" id="segment-dialog" aria-labelledby="segment-dialog-title">
-<h3 id="segment-dialog-title">改归属</h3>
-<p>当前归属 · <span id="segment-current-speaker"></span></p>
+<h3 id="segment-dialog-title">{{ t('改归属') }}</h3>
+<p>{{ t('当前归属 ·') }} <span id="segment-current-speaker"></span></p>
 <form method="post" id="segment-decision-form">
 <input type="hidden" name="csrf" value="{{ csrf_token }}">
-<label>搜索说话人
-<input class="person-search" type="search" data-picker="segment-speaker" placeholder="搜索本录音的说话人" autofocus>
+<label>{{ t('搜索说话人') }}
+<input class="person-search" type="search" data-picker="segment-speaker" placeholder="{{ t('搜索本录音的说话人') }}" autofocus>
 </label>
-<label>选择说话人
+<label>{{ t('选择说话人') }}
 <select id="segment-speaker" name="speaker_id">
-<option value="">请选择说话人</option>
+<option value="">{{ t('请选择说话人') }}</option>
 {% for speaker in local_speakers %}
-<option value="{{ speaker.id }}">{{ speaker.display_name }}</option>
+<option value="{{ speaker.id }}">{{ speaker.localized_name }}</option>
 {% endfor %}
 </select>
 </label>
-<button name="action" value="select">归属此说话人</button>
-<label>新说话人姓名<input name="name" maxlength="100"></label>
-<button name="action" value="create">新建并归属</button>
+<button name="action" value="select">{{ t('归属此说话人') }}</button>
+<label>{{ t('新说话人姓名') }}<input name="name" maxlength="100"></label>
+<button name="action" value="create">{{ t('新建并归属') }}</button>
 <div class="segment-dialog-actions">
-<button name="action" value="unidentified">无法识别</button>
-<button name="action" value="restore">恢复系统判断</button>
+<button name="action" value="unidentified">{{ t('无法识别') }}</button>
+<button name="action" value="restore">{{ t('恢复系统判断') }}</button>
 </div>
 </form>
-<form method="dialog"><button>取消</button></form>
+<form method="dialog"><button>{{ t('取消') }}</button></form>
 </dialog>

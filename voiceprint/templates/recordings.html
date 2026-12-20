@@ -1,18 +1,18 @@
 <form class="recording-search" role="search" action="{{ url_for('recordings') }}" method="get">
-<label for="recording-search">搜索录音</label>
-<input id="recording-search" name="q" type="search" value="{{ search_query }}" placeholder="搜索标题和转写" autocomplete="off">
+<label for="recording-search">{{ t('搜索录音') }}</label>
+<input id="recording-search" name="q" type="search" value="{{ search_query }}" placeholder="{{ t('搜索标题和转写') }}" autocomplete="off">
 </form>
-<nav class="recording-rows" aria-label="选择录音">
+<nav class="recording-rows" aria-label="{{ t('选择录音') }}">
 {% for row in recordings %}
 <a id="recording-{{ row.id }}" class="recording-row" href="{{ url_for('labeling', recording_id=row.id, q=search_query) if search_query else url_for('labeling', recording_id=row.id) }}" {% if recording is defined and recording.id == row.id %}aria-current="page"{% endif %}>
 <strong>{{ row.title or row.filename }}</strong>
 {% if row.search_snippet %}<span class="search-snippet">{{ row.search_snippet }}</span>{% endif %}
-<time>{{ (row.recorded_at or row.uploaded_at)|beijing_time }} 北京时间</time>
-<span>{{ row.duration|recording_duration }} · {{ row.speaker_count }} 位说话人</span>
-<span>{% if row.confirmation_count %}<span class="confirmation-count">{{ row.confirmation_count }} 段需确认</span>{% else %}{{ row|recording_status }}{% endif %}</span>
+<time>{{ (row.recorded_at or row.uploaded_at)|beijing_time }} {{ timezone_label }}</time>
+<span>{{ t('{value0} · {value1} 位说话人', value0=(row.duration|recording_duration), value1=(row.speaker_count)) }}</span>
+<span>{% if row.confirmation_count %}<span class="confirmation-count">{{ t('{value0} 段需确认', value0=(row.confirmation_count)) }}</span>{% else %}{{ row|recording_status }}{% endif %}</span>
 </a>
 {% else %}
-{% if search_query %}<p role="status">没有匹配的录音</p>{% endif %}
+{% if search_query %}<p role="status">{{ t('没有匹配的录音') }}</p>{% endif %}
 {% endfor %}
 </nav>
 

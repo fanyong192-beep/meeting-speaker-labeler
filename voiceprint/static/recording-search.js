@@ -44,7 +44,7 @@ async function updateSearch() {
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
         document.querySelector('.recording-rows').replaceWith(page.querySelector('.recording-rows'));
         const summaryCount = document.querySelector('.recording-list > summary small');
-        summaryCount.textContent = `${document.querySelectorAll('.recording-row').length} 条`;
+        summaryCount.textContent = window.uiText("{value0} 条", {value0: document.querySelectorAll('.recording-row').length});
         const selected = Array.from(document.querySelectorAll('.recording-row')).find(row => new URL(row.href).pathname === url.pathname);
         selected?.setAttribute('aria-current', 'page');
     } catch (error) {

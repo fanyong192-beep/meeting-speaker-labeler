@@ -1,16 +1,14 @@
 """Plain-text transcript export formatting."""
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
+from voiceprint.i18n import t, display_timezone, time_format
 
-
-BEIJING = ZoneInfo('Asia/Shanghai')
 
 
 def _time(value):
     moment = datetime.fromisoformat(value.replace('Z', '+00:00'))
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(BEIJING)
+    return moment.astimezone(display_timezone())
 
 
 def _clock(seconds):
@@ -26,8 +24,8 @@ def _duration(seconds):
 def _filename(title, recorded_at):
     illegal = '<>:"/\\|?*'
     safe = ''.join('_' if char in illegal or ord(char) < 32 else char for char in title).strip().rstrip('.')
-    safe = safe or '转写'
-    suffix = f'_{_time(recorded_at):%Y%m%d}_转写.txt'
+    safe = safe or t('转写')
+    suffix = f'_{_time(recorded_at):%Y%m%d}_{t("转写")}.txt'
     safe = safe[:80 - len(suffix)]
     return safe + suffix
 
@@ -50,11 +48,11 @@ def format_export(recording, segments, speakers, exported_at, confirmation_count
         if decision and decision['action'] == 'unidentified':
             speaker_id = None
         if speaker_id is None:
-            key, name = 'unidentified', '无法识别'
+            key, name = 'unidentified', t('无法识别')
         else:
             speaker = speaker_by_id.get(speaker_id)
             if speaker is None:
-                key, name = 'unidentified', '无法识别'
+                key, name = 'unidentified', t('无法识别')
             else:
                 key, name = f's{speaker_id}', speaker['display_name']
         item = dict(segment, speaker_key=key, speaker_name=name)
@@ -65,13 +63,16 @@ def format_export(recording, segments, speakers, exported_at, confirmation_count
 
     total = sum(seconds_by_key.values())
     header = [recording['title'] or recording['filename'],
-              f"录制时间：{moment:%Y-%m-%d %H:%M}　时长：{_duration(recording['duration'])}　导出时间：{exported:%Y-%m-%d %H:%M}"]
+              t('录制时间：{recorded}　时长：{duration}　导出时间：{exported}',
+                recorded=moment.strftime(time_format()), duration=_duration(recording['duration']),
+                exported=exported.strftime(time_format()))]
     if total:
-        people = [f"{names_by_key[key]} {_duration(seconds)}（{round(seconds / total * 100)}%）"
+        people = [t('{name} {duration}（{share}%）', name=names_by_key[key],
+                    duration=_duration(seconds), share=round(seconds / total * 100))
                   for key, seconds in seconds_by_key.items()]
-        header.append('说话人：' + '；'.join(people))
+        header.append(t('说话人：') + t('；').join(people))
     if confirmation_count:
-        header.append(f'导出时仍有 {confirmation_count} 段需确认，归属可能有误')
+        header.append(t('导出时仍有 {count} 段需确认，归属可能有误', count=confirmation_count))
 
     lines = []
     current = None
@@ -91,7 +92,7 @@ def format_export(recording, segments, speakers, exported_at, confirmation_count
             current = None
     if current:
         lines.append(current)
-    body = [f"[{_clock(line['start'])}] {line['name']}：{' '.join(line['texts'])}"
-            + (' （含重叠语音）' if line['overlap'] else '') for line in lines]
+    body = [t('[{clock}] {name}：{text}', clock=_clock(line['start']), name=line['name'], text=' '.join(line['texts']))
+            + (t(' （含重叠语音）') if line['overlap'] else '') for line in lines]
     text = '\n'.join(header + [''] + body) + '\n'
     return text, _filename(recording['title'] or recording['filename'], recording['recorded_at'] or recording['uploaded_at']), bool(body)

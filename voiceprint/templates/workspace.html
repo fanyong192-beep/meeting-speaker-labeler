@@ -1,25 +1,25 @@
 {% extends 'base.html' %}
-{% block title %}录音工作区{% endblock %}
-{% block heading %}录音工作区{% endblock %}
+{% block title %}{{ t('录音工作区') }}{% endblock %}
+{% block heading %}{{ t('录音工作区') }}{% endblock %}
 {% block body %}
 <link rel="stylesheet" href="{{ url_for('static', filename='labeling.css') }}">
 <div class="workspace">
-<aside class="recording-pane" aria-label="录音列表" data-drop-upload>
+<aside class="recording-pane" aria-label="{{ t('录音列表') }}" data-drop-upload>
 <details class="recording-list" open>
-<summary>录音列表 <small>{{ recordings|length }} 条</small></summary>
+<summary>{{ t('录音列表') }} <small>{{ t('{value0} 条', value0=(recordings|length)) }}</small></summary>
 {% include 'recordings.html' %}
 </details>
 <div id="upload-control" data-csrf="{{ csrf_token }}">
-<button type="button" id="upload-button" {% if disk > settings.disk_refuse_percent %}disabled{% endif %}>+ 上传录音</button>
+<button type="button" id="upload-button" {% if disk > settings.disk_refuse_percent %}disabled{% endif %}>{{ t('+ 上传录音') }}</button>
 <input type="file" id="upload-file" accept=".wav,.mp3,.m4a,.aac,.flac,.ogg,.opus" hidden>
-<small>拖入文件也可上传 · 最长 3 小时</small>
+<small>{{ t('拖入文件也可上传 · 最长 3 小时') }}</small>
 <p id="drop-message" role="status" hidden></p>
 </div>
-{% if disk > settings.disk_warn_percent %}<p class="notice">磁盘空间不足，请及时清理。</p>{% endif %}
+{% if disk > settings.disk_warn_percent %}<p class="notice">{{ t('磁盘空间不足，请及时清理。') }}</p>{% endif %}
 </aside>
-<section class="selected-recording" aria-label="选中的录音">
+<section class="selected-recording" aria-label="{{ t('选中的录音') }}">
 {% block recording_content %}
-<div class="workspace-empty"><h2>{{ '没有匹配的录音' if search_query else '还没有录音' }}</h2><button type="button" data-upload-picker>+ 上传录音</button></div>
+<div class="workspace-empty"><h2>{{ t('没有匹配的录音') if search_query else t('还没有录音') }}</h2><button type="button" data-upload-picker>{{ t('+ 上传录音') }}</button></div>
 {% endblock %}
 </section>
 </div>

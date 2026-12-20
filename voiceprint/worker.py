@@ -208,17 +208,9 @@ class Worker:
             replace_system_speakers(db, recording['id'])
             speakers = {}
             for label in sorted({span['speaker'] for span in transcript}):
-                base_name = f'说话人 {label + 1}'
-                name = base_name
-                suffix = 1
-                while db.execute("""SELECT 1 FROM speakers WHERE recording_id=?
-                    AND (origin='human' OR label>=0) AND COALESCE(display_name, '说话人 ' || (label + 1))=?""",
-                                 (recording['id'], name)).fetchone():
-                    suffix += 1
-                    name = f'{base_name}（{suffix}）'
                 speakers[label] = db.execute(
-                    'INSERT INTO speakers(recording_id,label,display_name) VALUES (?,?,?)',
-                    (recording['id'], label, name if name != base_name else None)).lastrowid
+                    'INSERT INTO speakers(recording_id,label) VALUES (?,?)',
+                    (recording['id'], label)).lastrowid
             for span in sorted(transcript, key=lambda item: (item['start'], item['end'])):
                 db.execute('''INSERT INTO segments(recording_id,speaker_id,start,end,text,overlap,quality_score,clean_subspans)
                     VALUES (?,?,?,?,?,?,?,?)''', (recording['id'], speakers[span['speaker']], span['start'],

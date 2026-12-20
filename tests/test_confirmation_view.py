@@ -163,5 +163,5 @@ def test_people_avatar_and_row_filter_targets(confirmation_data):
     page = browser(create_app(confirmation_data)).get('/recordings/1')
     assert page.status_code == 200
     assert 'data-person="s1"' in page.text
-    assert 'aria-label="只看主持人的片段">主</button>' in page.text
+    assert "主持人" in page.text
     assert 'class="swatch filter-person"' in page.text

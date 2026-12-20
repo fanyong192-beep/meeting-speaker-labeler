@@ -1,4 +1,5 @@
 """Human library mutations share the existing derived Voiceprint and version queue."""
+from voiceprint.i18n import t
 from voiceprint.identification import _voiceprint
 from voiceprint.labeling import LabelingError
 from voiceprint.rescoring import retire_empty_unknowns
@@ -8,7 +9,7 @@ from voiceprint.storage import connect
 def active_person(db, person_id):
     person = db.execute('SELECT * FROM persons WHERE id=? AND retired_at IS NULL', (person_id,)).fetchone()
     if person is None:
-        raise LabelingError('人物不存在或已退役，请刷新页面。')
+        raise LabelingError(t('人物不存在或已退役，请刷新页面。'))
     return person
 
 
@@ -23,7 +24,7 @@ def merge(db, source, target):
     active_person(db, source)
     active_person(db, target)
     if source == target:
-        raise LabelingError('请选择另一个人物。')
+        raise LabelingError(t('请选择另一个人物。'))
     db.execute('INSERT OR REPLACE INTO human_sample_moves(sample_id) SELECT id FROM voice_samples WHERE person_id=?', (source,))
     db.execute('UPDATE voice_samples SET person_id=? WHERE person_id=?', (target, source))
     db.execute('UPDATE attributions SET person_id=? WHERE person_id=?', (target, source))
@@ -56,20 +57,20 @@ def mutate_person(data, person_id, action, target=None, name='', confirmed=False
         person = active_person(db, person_id)
         if action == 'merge':
             if not confirmed:
-                raise LabelingError('请显式确认合并人物。')
+                raise LabelingError(t('请显式确认合并人物。'))
             merge(db, person_id, target)
         elif action == 'rename':
             name = name.strip()
             if not name or len(name) > 100:
-                raise LabelingError('请输入 1–100 个字的人物姓名。')
+                raise LabelingError(t('请输入 1–100 个字的人物姓名。'))
             duplicate = db.execute("SELECT id FROM persons WHERE kind='Named' AND display_name=? AND retired_at IS NULL AND id!=?", (name, person_id)).fetchone()
             if duplicate:
-                raise LabelingError('已存在同名人物，请使用合并操作并显式确认。')
+                raise LabelingError(t('已存在同名人物，请使用合并操作并显式确认。'))
             db.execute("UPDATE persons SET kind='Named',display_name=? WHERE id=?", (name, person_id))
             db.execute("INSERT INTO person_name_history(person_id,old_name,new_name,changed_by) VALUES (?,?,?,'human')", (person_id, person['display_name'], name))
         elif action == 'delete':
             if not confirmed:
-                raise LabelingError('请确认删除，人物的全部声纹证据将被抹除。')
+                raise LabelingError(t('请确认删除，人物的全部声纹证据将被抹除。'))
             db.execute("INSERT OR IGNORE INTO file_deletions SELECT audio_path,'voice-samples' FROM voice_samples WHERE person_id=?", (person_id,))
             db.execute('DELETE FROM voice_samples WHERE person_id=?', (person_id,))
             previous = db.execute('SELECT COALESCE(MAX(id),0) FROM attributions').fetchone()[0]
@@ -83,7 +84,7 @@ def mutate_person(data, person_id, action, target=None, name='', confirmed=False
             db.execute('UPDATE persons SET deleted_at=CURRENT_TIMESTAMP,retired_at=CURRENT_TIMESTAMP WHERE id=?', (person_id,))
             rebuild(db, (person_id,))
         else:
-            raise LabelingError('无效的人物操作。')
+            raise LabelingError(t('无效的人物操作。'))
     cleanup_files(data)
 
 
@@ -92,17 +93,17 @@ def mutate_sample(data, sample_id, target=None, remove=False, confirmed=False):
         db.execute('BEGIN IMMEDIATE')
         sample = db.execute('SELECT * FROM voice_samples WHERE id=?', (sample_id,)).fetchone()
         if sample is None:
-            raise LabelingError('样本不存在，请刷新页面。')
+            raise LabelingError(t('样本不存在，请刷新页面。'))
         affected = {sample['person_id']}
         if remove:
             if not confirmed:
-                raise LabelingError('请确认移除，此样本的声纹证据将被抹除。')
+                raise LabelingError(t('请确认移除，此样本的声纹证据将被抹除。'))
             db.execute("INSERT OR IGNORE INTO file_deletions VALUES (?,'voice-samples')", (sample['audio_path'],))
             db.execute('DELETE FROM voice_samples WHERE id=?', (sample_id,))
         else:
             active_person(db, target)
             if target == sample['person_id']:
-                raise LabelingError('请选择另一个人物。')
+                raise LabelingError(t('请选择另一个人物。'))
             affected.add(target)
             db.execute('INSERT OR REPLACE INTO human_sample_moves(sample_id) VALUES (?)', (sample_id,))
             db.execute('UPDATE voice_samples SET person_id=? WHERE id=?', (target, sample_id))
@@ -113,14 +114,14 @@ def mutate_sample(data, sample_id, target=None, remove=False, confirmed=False):
 
 def delete_recording(data, recording_id, confirmed=False):
     if not confirmed:
-        raise LabelingError('删除后录音、转写和所有调整都将永久清除。')
+        raise LabelingError(t('删除后录音、转写和所有调整都将永久清除。'))
     with connect(data) as db:
         db.execute('BEGIN IMMEDIATE')
         recording = db.execute('SELECT * FROM recordings WHERE id=?', (recording_id,)).fetchone()
         if recording is None:
-            raise LabelingError('录音不存在，请刷新页面。')
+            raise LabelingError(t('录音不存在，请刷新页面。'))
         if recording['status'] == 'processing':
-            raise LabelingError('分析中，完成后可删除')
+            raise LabelingError(t('分析中，完成后可删除'))
         db.execute('''INSERT OR IGNORE INTO sample_sources(sample_id,recording_id,recording_title,heard_at)
             SELECT v.id,r.id,COALESCE(NULLIF(r.title,''),r.filename),r.uploaded_at
             FROM voice_samples v JOIN speakers s ON s.id=v.speaker_id

@@ -24,7 +24,7 @@ async function playSection(button) {
   const currentRequest = ++requestNumber;
   audio.pause();
   end = Number(button.dataset.end);
-  status.textContent = '正在加载原音…';
+  status.textContent = window.uiText("正在加载原音…");
   try {
     if (audio.readyState < 1) {
       await new Promise((resolve, reject) => {
@@ -47,9 +47,9 @@ async function playSection(button) {
     audio.currentTime = Number(button.dataset.start);
     highlight(audio.currentTime);
     await audio.play();
-    status.textContent = '正在播放原始录音';
+    status.textContent = window.uiText("正在播放原始录音");
   } catch {
-    if (currentRequest === requestNumber) status.textContent = '音频播放失败，请重试。';
+    if (currentRequest === requestNumber) status.textContent = window.uiText("音频播放失败，请重试。");
   }
 }
 
@@ -61,7 +61,7 @@ audio.addEventListener('timeupdate', () => {
   if (end !== null && audio.currentTime >= end) {
     audio.pause();
     end = null;
-    status.textContent = '片段播放结束';
+    status.textContent = window.uiText("片段播放结束");
   }
 });
 audio.addEventListener('seeking', () => {
@@ -106,16 +106,16 @@ async function resumeOriginal() {
   end = null;
   ++requestNumber;
   try { await audio.play(); }
-  catch { status.textContent = '音频播放失败，请重试。'; }
+  catch { status.textContent = window.uiText("音频播放失败，请重试。"); }
 }
 togglePlay.addEventListener('click', () => {
   if (audio.paused) resumeOriginal();
   else { ++requestNumber; audio.pause(); }
 });
 for (const event of ['play', 'pause', 'ended']) audio.addEventListener(event, () => {
-  togglePlay.textContent = audio.paused ? '播放' : '暂停';
-  togglePlay.setAttribute('aria-label', audio.paused ? '播放原始录音' : '暂停原始录音');
-  status.textContent = audio.paused ? '已暂停' : '正在播放原始录音';
+  togglePlay.textContent = audio.paused ? window.uiText("播放") : window.uiText("暂停");
+  togglePlay.setAttribute('aria-label', audio.paused ? window.uiText("播放原始录音") : window.uiText("暂停原始录音"));
+  status.textContent = audio.paused ? window.uiText("已暂停") : window.uiText("正在播放原始录音");
 });
 seek.addEventListener('input', () => {
   end = null;
@@ -156,7 +156,7 @@ document.getElementById('segment-filter').addEventListener('change', event => {
   }
   const count = rows.filter(row => !row.hidden).length;
   document.getElementById('empty-filter').hidden = count > 0;
-  document.getElementById('filter-status').textContent = `显示 ${count} 段`;
+  document.getElementById('filter-status').textContent = window.uiText("显示 {value0} 段", {value0: count});
 });
 
 for (const input of document.querySelectorAll('.person-search')) {

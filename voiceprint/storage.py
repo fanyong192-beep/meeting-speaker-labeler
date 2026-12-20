@@ -2,6 +2,7 @@
 import json
 import logging
 import math
+import re
 import sqlite3
 
 from voiceprint.margin import segment_evidence
@@ -9,6 +10,8 @@ from voiceprint.margin import segment_evidence
 
 def connect(data):
     db = sqlite3.connect(data / 'recordings.sqlite3', timeout=60)
+    from voiceprint.speaker_names import speaker_name
+    db.create_function('ui_speaker_name', 3, lambda name, number, label: speaker_name(name, number, label, explicit=(name is not None and number is None)))
     db.row_factory = sqlite3.Row
     db.execute('PRAGMA foreign_keys=ON')
     db.execute('PRAGMA secure_delete=ON')
@@ -216,8 +219,6 @@ def migrate(data):
             db.execute("""ALTER TABLE speakers ADD COLUMN origin TEXT NOT NULL DEFAULT 'system'
                 CHECK((origin='system' AND label IS NOT NULL) OR
                       (origin='human' AND label IS NULL AND display_name IS NOT NULL))""")
-            db.execute("""CREATE UNIQUE INDEX speakers_recording_name ON speakers(
-                recording_id, COALESCE(display_name, '说话人 ' || (label + 1)))""")
             if db.execute('PRAGMA foreign_key_check').fetchone():
                 raise sqlite3.IntegrityError('Invalid foreign key after Speaker migration')
         db.commit()
@@ -277,10 +278,51 @@ def migrate(data):
             recording_id INTEGER NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
             original_speaker_id INTEGER NOT NULL, old_name TEXT NOT NULL,
             new_name TEXT NOT NULL, decider TEXT NOT NULL, created_at TEXT NOT NULL)""")
+        # Legacy reanalysis materialized default names. Human renames always have
+        # an append-only audit. Preserve every audited name, even "说话人 2".
         db.execute('DROP INDEX IF EXISTS speakers_recording_name')
-        db.execute("""CREATE UNIQUE INDEX speakers_recording_name ON speakers(
-            recording_id, COALESCE(display_name, '说话人 ' || (label + 1)))
-            WHERE origin='human' OR label>=0""")
+        db.execute('DROP TRIGGER IF EXISTS speakers_default_number_insert')
+        db.execute('DROP INDEX IF EXISTS speakers_default_number')
+        if 'default_number' not in {row['name'] for row in db.execute('PRAGMA table_info(speakers)')}:
+            db.execute('ALTER TABLE speakers ADD COLUMN default_number INTEGER CHECK(default_number>0)')
+            db.execute("""UPDATE speakers SET default_number=label+1
+                WHERE origin='system' AND label>=0 AND display_name IS NULL""")
+            generated = db.execute("""SELECT id,display_name FROM speakers s
+                WHERE origin='system' AND display_name IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM speaker_rename_history h WHERE h.speaker_id=s.id)
+                AND NOT EXISTS (SELECT 1 FROM speaker_rename_archive a WHERE a.original_speaker_id=s.id)""")
+            for row in generated.fetchall():
+                match = re.fullmatch(r'说话人 ([1-9][0-9]*)', row['display_name'])
+                if match:
+                    db.execute('UPDATE speakers SET display_name=NULL,default_number=? WHERE id=?',
+                               (int(match[1]), row['id']))
+        db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS speakers_explicit_name
+            ON speakers(recording_id,display_name)
+            WHERE (origin='human' OR label>=0) AND display_name IS NOT NULL""")
+        db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS speakers_default_number
+            ON speakers(recording_id,default_number)
+            WHERE origin='system' AND label>=0 AND display_name IS NULL""")
+        db.execute("""CREATE TRIGGER IF NOT EXISTS speakers_default_number_insert
+            AFTER INSERT ON speakers WHEN NEW.origin='system' AND NEW.label>=0
+                AND NEW.display_name IS NULL AND NEW.default_number IS NULL
+            BEGIN
+                UPDATE speakers SET default_number=NEW.label+1 WHERE id=NEW.id
+                    AND NOT EXISTS (SELECT 1 FROM speakers WHERE recording_id=NEW.recording_id
+                        AND default_number=NEW.label+1 AND id<>NEW.id);
+                UPDATE speakers SET default_number=(
+                    SELECT MIN(n) FROM (
+                        SELECT 1 n UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
+                        UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8
+                        UNION ALL SELECT 9 UNION ALL SELECT 10 UNION ALL SELECT 11 UNION ALL SELECT 12
+                        UNION ALL SELECT 13 UNION ALL SELECT 14 UNION ALL SELECT 15 UNION ALL SELECT 16
+                        UNION ALL SELECT 17 UNION ALL SELECT 18 UNION ALL SELECT 19 UNION ALL SELECT 20
+                        UNION ALL SELECT 21 UNION ALL SELECT 22 UNION ALL SELECT 23 UNION ALL SELECT 24
+                        UNION ALL SELECT 25 UNION ALL SELECT 26 UNION ALL SELECT 27 UNION ALL SELECT 28
+                        UNION ALL SELECT 29 UNION ALL SELECT 30 UNION ALL SELECT 31 UNION ALL SELECT 32
+                    ) WHERE n NOT IN (SELECT default_number FROM speakers
+                        WHERE recording_id=NEW.recording_id AND id<>NEW.id)
+                ) WHERE id=NEW.id AND default_number IS NULL;
+            END""")
         db.execute("""CREATE TABLE IF NOT EXISTS rename_carry_notes (
             id INTEGER PRIMARY KEY,
             recording_id INTEGER NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
