@@ -1,45 +1,45 @@
 # meeting-speaker-labeler
 
-> 🌐 **中文（本页）** ｜ [English →](README.en.md) ｜ ▶️ [在线演示 / Live demo](https://voiceprint-demo.dynv6.net:8654)
+> 🌐 [中文 →](README.zh-CN.md) ｜ **English (this page)** ｜ ▶️ [Live demo / 在线演示](https://voiceprint-demo.dynv6.net:8654)
 
-普通话会议录音的本地分人转写工具。上传一段录音，它在你自己的机器上用 CPU 分出说话人、转成文字，然后你逐节听、改名、纠正归属，最后导出一份带姓名的 TXT 转写稿。
+A local tool that separates speakers and transcribes Mandarin meeting recordings. You upload a recording, it works out who spoke when and turns the speech into text on your own machine, using only the CPU. Then you listen through it section by section, put names to the speakers, fix anything it attributed to the wrong person, and export a plain-text transcript with names on it.
 
-这是个能用的原型，不是成熟产品。两个人通话和小会议室效果不错，人一多就会漏分，下面「实测效果」里有数字，先看完再决定要不要装。
+This is a working prototype, not a polished product. It does well with two-person calls and small meeting rooms, and it starts missing people as the room gets bigger. The measured numbers are under [Measured results](#measured-results) below — read those before you decide whether to install it.
 
-界面右上角可以切换中文和 English，默认英文（部署时可用 `VOICEPRINT_DEFAULT_LANGUAGE=zh` 改掉），选择记在一个只存 `zh` 或 `en` 的 cookie 里。你起的名字和转写正文不会被翻译，跟随语言变的只有界面和系统生成的标签（「说话人 2」在英文界面里是 Speaker 2），导出的 TXT 也一样。
+The interface switches between Chinese and English from the top-right corner of the page. It defaults to English (a deployment can change that with `VOICEPRINT_DEFAULT_LANGUAGE=zh`), and your choice is remembered in a cookie that holds nothing but `zh` or `en`. Names you've typed and the transcript itself are never translated; only the interface and the generated labels (「说话人 2」 becomes "Speaker 2") follow the language. The exported TXT follows it too.
 
-## 先试一下：在线演示
+## Try it first: live demo
 
 **https://voiceprint-demo.dynv6.net:8654**
 
-这是作者自己机器上跑的一个演示实例，尽力而为，不保证一直在线，传一段录音就能看分人和转写到底什么样，不用先装。演示站有它自己的规矩，和你自己部署这份代码不一样：
+This is a demo instance running on the author's own machine, best effort and not guaranteed to be up. Upload a recording and you'll see exactly what the speaker separation and transcript look like, without installing anything. The demo has rules of its own, and they aren't the same as deploying this code yourself:
 
-- **没有账号，你传的录音别人打开页面也能看到、能听。请勿上传敏感会议或任何你不愿意公开的录音。** 演示站关掉了访客删除，传上去你自己也删不掉，传之前先想清楚
-- 单条最长 30 分钟、文件最大 200MB，同时只跑一条分析，前面有人就排队。这些是演示站的限制，不是软件自带的：自己部署时上限是 1GB、3 小时，删除也照常能用
-- 录音不自动删，但站长可能手动清掉，别拿它当存储
-- 机器在一条普通宽带后面，关机、断网都会让它暂时打不开。这不代表项目停了，过阵子再来，或者直接按下面步骤自己装一份
+- **There are no accounts, so anyone who opens the page can see and play what you upload. Don't upload sensitive meetings, or anything you wouldn't want public.** Visitor deletion is switched off on the demo, which means you can't delete your own upload either, so think before you send it
+- Recordings are capped at 30 minutes and 200MB, and only one analysis runs at a time, so you may queue behind someone else. Those are the demo site's limits, not the software's: your own deployment allows 1GB and 3 hours, and deletion works normally
+- Recordings aren't deleted automatically, but the owner may clear them out by hand. Don't treat it as storage
+- The machine sits behind an ordinary broadband connection, so a shutdown or a dropped line will take it offline for a while. That doesn't mean the project is dead — come back later, or install your own copy using the steps below
 
-## 它做什么，不做什么
+## What it does, and what it doesn't
 
-一次处理一段录音：
+It handles one recording at a time:
 
-- 上传 wav、mp3、m4a/aac、flac、ogg/opus，iPhone 语音备忘录和通话录音导出的 m4a 可以直接传。单文件上限 1GB、时长 3 小时
-- 自动分人并转写，重叠说话的片段会标出来
-- 人员总览里直接改名，改成重名时会问你要不要合并
-- 小节列表逐节播放原声，每一节能单独改归属、标无法识别、恢复系统判断
-- 「需确认」筛选、底部播放器、重新分析时保留手动调整
-- 导出 TXT
+- Uploads wav, mp3, m4a/aac, flac and ogg/opus. The m4a files that iPhone Voice Memos and call recordings export go straight in. The limits are 1GB and 3 hours per file
+- Separates speakers and transcribes automatically, marking the stretches where people talk over each other
+- Lets you rename speakers in the people overview; if you give two speakers the same name, it asks whether you meant to merge them
+- Plays the original audio section by section, and each section can be reassigned, marked unidentifiable, or handed back to the system's own judgement
+- Offers a "needs confirmation" filter, a bottom player, and re-analysis that keeps your manual corrections
+- Exports TXT
 
-它不做的事同样重要：
+What it doesn't do matters just as much:
 
-- 没有跨录音识人。同一个人出现在两段录音里，就是两个互不相干的说话人，名字得各起一次
-- 转写文字在页面里不能改，只能改归属
-- 没有账号，见下面「安全」
-- 仓里保留着一批默认关闭的实验性声纹库代码（`VOICEPRINT_LIBRARY_FEATURES`），不在支持范围内，默认部署里那些路由直接 404
+- There's no recognition across recordings. The same person in two recordings is two unrelated speakers, and you'll name them twice
+- You can't edit the transcript text in the page, only who each section belongs to
+- There are no accounts. See [Security](#security)
+- The repo still contains a batch of experimental voiceprint-library code that's off by default (`VOICEPRINT_LIBRARY_FEATURES`). It isn't supported, and in a default deployment those routes simply return 404
 
-## 装起来
+## Getting it running
 
-需要 Docker 和 Compose，只在 x86_64 Linux 上验证过。ARM 和 Mac 先别试，依赖锁里的 wheel 大概率不齐。
+You need Docker and Compose, and I've only verified this on x86_64 Linux. Don't bother trying ARM or a Mac yet — the wheels in the dependency lock probably aren't all there.
 
 ```sh
 git clone https://github.com/fanyong192-beep/meeting-speaker-labeler.git
@@ -49,86 +49,86 @@ python3 scripts/download-models.py --accept-model-licenses
 docker compose up -d --build
 ```
 
-然后打开 http://127.0.0.1:8653 。
+Then open http://127.0.0.1:8653 .
 
-几件事说明一下：
+A few things worth knowing before you run those:
 
-- `setup.sh` 建好 `data/` 并把容器用户设成你自己。跳过这步的话 Docker 会用 root 建目录，容器写不进去，第一次启动就死在这里
-- 模型不随仓库分发，下载脚本自己拉四个模型共约 972MB，逐个校验 SHA-256，直接落到 Compose 挂载的位置。`--accept-model-licenses` 不是形式主义，SenseVoice 的权重协议有歧义，先读 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。下载默认走 Hugging Face，国内实测它能连上但只有约 0.1MB/s，所以脚本发现一个源 25 秒后还不到 1MB/s 就会自己切到 ModelScope 镜像（同网实测 32MB/s，哈希一样），不用你干等
-- 没有预构建镜像，第一次构建要装整个依赖树。从零干净构建我跑了两轮（国内镜像、空缓存），一轮 13 分钟、一轮 28 分钟，差别全在下载速度上，torch 那个 223MB 的 wheel 从 pytorch.org 拉、没有镜像可用，网一抖它就是大头。国内用默认源会慢得多，`.env.example` 里有清华镜像的示例，取消注释就行
-- 构建第一步要从 Docker Hub 拉 `ubuntu:24.04` 基础镜像，这一步在国内网络上可能很慢、甚至直接失败，而且它发生在所有镜像设置生效之前，`.env` 里的清华镜像帮不上忙。卡在这里的话，先给 Docker 配一个你能用的镜像加速器（`daemon.json` 的 `registry-mirrors`），或者找台能拉的机器 `docker pull ubuntu:24.04` 后 `docker save` 搬过来。我自己的干净构建在国内宽带上拉成功了，但换个网络未必
-- 录音、数据库和模型都在 `data/`，备份就是拷这个目录
+- `setup.sh` creates `data/` and sets the container user to you. Skip it and Docker creates the directory as root, the container can't write to it, and the first start dies right there
+- The models don't ship with the repo. The download script fetches four of them, about 972MB in total, checks each one against a SHA-256, and puts them exactly where Compose mounts them. `--accept-model-licenses` isn't a formality: the licence on the SenseVoice weights is genuinely ambiguous, so read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) first. Downloads start with Hugging Face; from mainland China that connects fine and then delivers about 0.1 MB/s, so if a source is still under 1 MB/s after 25 seconds the script switches itself to the ModelScope mirror (32 MB/s on the same connection, identical hashes) instead of leaving you to wait it out
+- There's no prebuilt image, so the first build installs the whole dependency tree. I ran the clean build from scratch twice, empty cache both times, and got 13 minutes once and 28 the next. The difference was entirely download speed: the 223MB torch wheel comes from pytorch.org with no mirror available, so it's the long pole whenever the network is having a bad day. If you're in mainland China the default sources will be much slower; `.env.example` has a Tsinghua mirror example you can uncomment
+- The very first step of the build pulls the `ubuntu:24.04` base image from Docker Hub. From mainland China that pull can be very slow or fail outright, and it happens before any mirror setting takes effect, so the Tsinghua mirrors in `.env` can't help with it. If you get stuck there, give Docker a registry mirror you can actually reach (`registry-mirrors` in `daemon.json`), or pull the image on a machine that can and carry it over with `docker save`. My own clean build pulled it fine on a mainland broadband line, but another network may not
+- Recordings, the database and the models all live in `data/`. A backup is a copy of that directory
 
-页面和导出里的时间按 `VOICEPRINT_TIMEZONE` 显示（IANA 时区名，默认 `Asia/Shanghai`），不在这个时区就在 `.env` 里改。
+Display and export times use the time zone in `VOICEPRINT_TIMEZONE` (an IANA name, `Asia/Shanghai` by default). Set it in `.env` if you're somewhere else.
 
-### 硬件
+### Hardware
 
-纯 CPU，不需要显卡。模型阶段在代码里钉死 2 线程，所以 16 核也用不上，快慢主要看单核。
+CPU only — no graphics card needed. The model stages are pinned to 2 threads in the code, so a 16-core machine doesn't help; single-core speed is what counts.
 
-| | 实测 |
+| | Measured |
 |---|---|
-| 镜像 | 3.68GB |
-| 模型 | 约 972MB |
-| 磁盘 | 预留 8–10GB，还没算你的录音 |
-| 内存 | 分析峰值约 2.53GB，空闲双容器各约 55MiB。建议 8GB 起步 |
-| 速度 | 39–46 分钟每音频小时。条件是 2015 年的笔记本 CPU 限 2 核、宿主机当时高负载，现代 CPU 会快一些，但我没测过，不猜 |
+| Image | 3.68GB |
+| Models | about 972MB |
+| Disk | set aside 8–10GB, not counting your recordings |
+| Memory | about 2.53GB at the analysis peak, and roughly 55MiB per container when idle. Start with 8GB |
+| Speed | 39–46 minutes per hour of audio. That was a 2015 laptop CPU limited to 2 cores, with the host heavily loaded at the time. A modern CPU should be faster, but I haven't measured one and I'm not going to guess |
 
-单个 worker 串行排队，一次分析一条。一小时会议等三刻钟是常态，传完就去干别的。
+One worker takes recordings from a serial queue, one at a time. An hour-long meeting taking three quarters of an hour is normal, so upload it and go do something else.
 
-### 从局域网或手机访问
+### Reaching it from your LAN or your phone
 
-默认只绑 127.0.0.1。要在手机上用，把 `.env` 里的 `VOICEPRINT_LAN_HOST` 改成本机局域网地址（就是浏览器实际访问的那个地址，不能写 0.0.0.0，应用会拿它校验 Host），再 `docker compose up -d`。
+By default the port binds to 127.0.0.1 only. To use it from your phone, set `VOICEPRINT_LAN_HOST` in `.env` to this machine's LAN address — the exact address the browser will use, not 0.0.0.0, because the app also checks it against the Host header — then run `docker compose up -d` again.
 
-手机上传有两点：上传没有断点续传，传的时候别锁屏或切走浏览器；苹果的通话录音存在「备忘录」的「通话录音」文件夹里，浏览器选不到，先在备忘录里「存储音频文件」到「我的 iPhone」再传。
+Two things about uploading from a phone: there's no resumable upload, so don't lock the screen or switch away from the browser while a file is going up. And Apple's call recordings live in the "Call Recordings" folder of Notes, where the browser can't pick them; in Notes, use "Save Audio File" to put the recording in "On My iPhone" first.
 
-## 安全
+## Security
 
-**这个工具没有内置账号体系，设计上就是局域网单人工具。** 能连上端口的人就能听、导出、删除全部录音，没有多用户，也没有权限分级。不要直接暴露到公网，不要用隧道透出去。
+**This tool has no built-in accounts. It's designed as a single-person tool on a network you control.** Anyone who can reach the port can listen to, export and delete every recording. There are no users and no permission levels. Don't expose it to the public internet, and don't put a tunnel in front of it.
 
-- 真要远程用，自己在前面加一层带认证的反向代理，或者走 VPN
-- 应用有一道内网来源检查，表单也有 CSRF 令牌，但别指望前者。Docker 桥接会把来源 IP 换成网桥地址，容器部署里这道检查基本不起作用，反向代理和隧道一样能绕过去。真正的防线只有端口绑定这一条
-- 流量是明文 HTTP
-- 录音和声纹向量是个人信息，声纹还算生物特征。你录谁、留多久、要不要告知同意，是部署者自己的责任。当前版本不建跨录音声纹库，删掉一段录音会连带删掉它的一切
+- If you really need remote access, put your own authenticating reverse proxy in front of it, or use a VPN
+- The app does check that requests come from a private address, and the forms carry CSRF tokens, but don't lean on the first of those. Docker's bridge rewrites the source IP to the bridge gateway, so in a container deployment that check does almost nothing, and a reverse proxy or tunnel gets around it just as easily. The port binding is the only real line of defence
+- Traffic is plain HTTP
+- Recordings and voice embeddings are personal information, and voiceprints count as biometric data in plenty of places. Who you record, how long you keep it, and whether you need to tell people and get their consent — that's on whoever deploys this. This version doesn't build a voiceprint library across recordings, and deleting a recording deletes everything derived from it
 
-## 实测效果
+## Measured results
 
-数字来自整库留出的 AISHELL-4 三场整会，这个项目在评测前从没用过这套语料。DER 用 20 毫秒帧、零 collar、重叠计入分母，口径和复现方法在 [docs/evaluation.md](docs/evaluation.md)。
+The numbers come from three complete AISHELL-4 meetings, held out as a whole: this project had never touched that corpus before the evaluation. DER uses 20ms frames, no collar, and overlap counted in the denominator. The method and how to reproduce it are in [docs/evaluation.md](docs/evaluation.md).
 
-| 场景 | DER | 人数（找到/标注） |
-|---|---:|---|
-| 小会议室 39 分钟 | 6.38% | 5/5 |
-| 大会议室 37 分钟 | 16.63% | 5/7 |
-| 中会议室 39 分钟 | 27.73% | 5/6 |
+| Setting | DER | Speakers (found / labelled) |
+|---|---:|---:|
+| Small meeting room, 39 minutes | 6.38% | 5/5 |
+| Large meeting room, 37 minutes | 16.63% | 5/7 |
+| Medium meeting room, 39 minutes | 27.73% | 5/6 |
 
-小会议室是舒适区。人一多，多人被并成一个是主要错误，三场人数正确的只有一场。已知缺陷我原样列在这里，不等修好再说：
+The small room is the comfort zone. With more people, the main error is several speakers being merged into one, and the speaker count came out right in only one of the three meetings. These are the known defects, listed as they are rather than after I've fixed them:
 
-- 中会议室漏检 568.00 秒，将近十分钟语音没检出来，原因还没诊断完
-- 「需确认」基本抓不到错。断句修复前的三场 931 段一段没标，204.40 秒错人抓到 0；修复后段合并成 730 个轮次，阈值没有重新扫，结论不变。自动挑可疑片段的阈值我扫过 1864 个候选，没有一个能同时做到抓错 80% 和队列不超过 25%，所以有意没设。结论就是需确认为空不代表分对了，人工通读是必经步骤
-- 重叠说话只标记、不分离，抢话处的转写和归属都不可靠
-- 一个人可能被拆成两个，两个人可能被并成一个，后者系统自己发现不了
-- 自然录制的一小时以上会议没测过。长文件证据是同五个人两场整会拼接的 77.9 分钟，DER 16.14%，它证明时长和速度，不是真实长会的质量
-- 录音笔随手放桌上、空调噪声这些真实条件没验收，评测用的是固定麦克风阵列。两个人通话我自己试过，感觉还不错，但那只是主观体验，没有标注和 DER
+- The medium room missed 568.00 seconds of speech — nearly ten minutes that wasn't detected at all — and I haven't finished diagnosing why
+- "Needs confirmation" basically doesn't catch errors. Before the segmentation fix it flagged none of 931 segments across the three meetings, catching 0 of 204.40 seconds of wrong-speaker speech. The fix merges those into 730 turns and the threshold has not been swept again; the conclusion stands. I swept 1864 candidate thresholds for picking suspicious segments automatically, and not one of them could both catch 80% of the errors and keep the queue under 25%, so I deliberately didn't set one. An empty confirmation queue doesn't mean the speakers are right; reading through the result yourself is a required step
+- Overlapping speech is marked, not separated. Where people talk over each other, neither the transcript nor the attribution is reliable
+- One person can be split into two, and two people can be merged into one. The system can't detect the second case on its own
+- A naturally recorded meeting longer than an hour has never been tested. The long-file evidence is 77.9 minutes made by splicing two complete meetings with the same five people, at 16.14% DER. That proves duration and speed, not quality on a real long meeting
+- Real conditions like a recorder tossed on the table or air-conditioning noise haven't been accepted; the evaluation used a fixed microphone array. I've tried two-person calls myself and they felt good, but that's a subjective impression without labels or a DER
 
-语言这件事分开说：界面是中英双语的，流水线是按普通话做的、也只在普通话上量过。转写调用 SenseVoice 时语言是自动检测，模型本身支持英文，所以英文录音大概率能出字；但英文的分人质量没人量过，阈值也是中文语料调的。英文录音先按未测过看待。
+On language: the interface is bilingual, but the pipeline behind it was built and measured for Mandarin. Transcription calls SenseVoice with automatic language detection, and the model itself supports English, so an English recording will probably produce text. Nobody has measured how well the speaker separation holds up in English, and the thresholds were tuned on Mandarin corpora. Treat English recordings as untested.
 
-## 怎么工作的
+## How it works
 
-Flask 网页加一个串行 CPU worker，SQLite 存数据，Docker Compose 起两个容器。worker 完全没网，模型都是本地文件。
+A Flask web app and one serial CPU worker, with SQLite for storage and Docker Compose running the two containers. The worker has no network at all; every model is a local file.
 
-流水线是增益归一化 → FSMN-VAD 找语音 → CAM++ 声纹向量加谱聚类分人 → pyannote ONNX 标重叠 → FFmpeg 降噪 → SenseVoice 转写 → 音质和归属证据。断句按轮次走：VAD 的 60 秒窗口带 5 秒重叠再拼接，长轮次转写时最多 30 秒一块、切点挪到附近的停顿，块拼回轮次后同一个人间隙不超过 0.5 秒的发言合并，页面和导出看到的都是完整轮次。重叠牌子要求重叠至少 1 秒且占轮次 15%，对方「嗯」一声不再把整段标成抢话。25 分钟以上的有效语音会抽样聚类再按中心分配，不然谱聚类的存储是平方级。每个模型阶段跑在独立进程里，峰值内存因此可控。
+The pipeline runs gain normalisation → FSMN-VAD to find speech → CAM++ speaker embeddings with spectral clustering to separate speakers → a pyannote ONNX model to mark overlap → FFmpeg denoising → SenseVoice transcription → audio-quality and attribution evidence. Segmentation works by turn: the VAD runs in 60-second windows with 5 seconds of overlap and stitches the boundaries, a long turn is transcribed in chunks of at most 30 seconds cut at a nearby pause, and the chunks are joined back before consecutive turns from the same speaker within 0.5 seconds merge into one. The page and the export both show whole turns. An overlap badge needs at least 1 second of overlap covering 15% of the turn, so one "mm-hm" from someone else no longer marks the whole turn as crosstalk. Past 25 minutes of effective speech it clusters a sample and assigns the rest by cluster centre, because spectral clustering otherwise needs quadratic memory. Each model stage runs in its own process, which is what keeps peak memory under control.
 
-设计取舍记在 [docs/design.md](docs/design.md)，最重要的一条是：没有声纹库的时候，页面不显示「98% 是张三」这类分数，因为系统根本没东西可比，那种数字是误导。
+The design trade-offs are recorded in [docs/design.md](docs/design.md). The most important one: without a voiceprint library, the page never shows a score like "98% this is Zhang San", because the system has nothing to compare against and a number like that would only mislead you.
 
-## 开发
+## Development
 
-测试需要完整依赖（有一项要 import torch），在构建好的镜像里跑最省事，或者照 Dockerfile 的三份 requirements 装一个 venv。测试夹具全是合成音频，不需要下载语料或模型。
+The tests need the full dependency set — one of them imports torch — so the easiest place to run them is inside the built image, or in a venv installed from the Dockerfile's three requirements files. The fixtures are all synthetic audio; you don't need to download a corpus or the models.
 
 ```sh
 python3 -m pytest tests -q
 ```
 
-想复现评测数字的话，`scripts/download-acceptance-recordings.py` 能按场次下载 AISHELL-4 和 AliMeeting，带钉住的版本和校验和。音频不进 git。
+If you want to reproduce the evaluation numbers, `scripts/download-acceptance-recordings.py` downloads AISHELL-4 and AliMeeting by session, with pinned versions and checksums. Audio doesn't go into git.
 
-## 许可证
+## Licence
 
-代码是 Apache-2.0，见 [LICENSE](LICENSE)。模型权重不在这个仓库里，也不归这个许可证管：CAM++ 和 FSMN-VAD 是 Apache-2.0，pyannote segmentation 是 MIT，SenseVoiceSmall 是阿里自拟的 FunASR 模型协议 1.1，商用条款自相矛盾，我查不到官方澄清。商用之前自己读一遍原文，链接和要点都在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+The code is Apache-2.0; see [LICENSE](LICENSE). The model weights aren't in this repository and aren't covered by that licence. CAM++ and FSMN-VAD are Apache-2.0, pyannote segmentation is MIT, and SenseVoiceSmall is under Alibaba's own FunASR Model License 1.1, whose commercial-use terms contradict themselves — I couldn't find an official clarification. Read the original yourself before using this commercially. The links and the key points are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
