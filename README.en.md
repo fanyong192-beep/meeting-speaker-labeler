@@ -1,12 +1,23 @@
 # meeting-speaker-labeler
 
-[中文](README.md) · **English**
+> 🌐 [中文 →](README.md) ｜ **English (this page)** ｜ ▶️ [Live demo / 在线演示](https://voiceprint-demo.dynv6.net:8654)
 
 A local tool that separates speakers and transcribes Mandarin meeting recordings. You upload a recording, it works out who spoke when and turns the speech into text on your own machine, using only the CPU. Then you listen through it section by section, put names to the speakers, fix anything it attributed to the wrong person, and export a plain-text transcript with names on it.
 
 This is a working prototype, not a polished product. It does well with two-person calls and small meeting rooms, and it starts missing people as the room gets bigger. The measured numbers are under [Measured results](#measured-results) below — read those before you decide whether to install it.
 
 The interface switches between Chinese and English from the top-right corner of the page. It defaults to English (a deployment can change that with `VOICEPRINT_DEFAULT_LANGUAGE=zh`), and your choice is remembered in a cookie that holds nothing but `zh` or `en`. Names you've typed and the transcript itself are never translated; only the interface and the generated labels (「说话人 2」 becomes "Speaker 2") follow the language. The exported TXT follows it too.
+
+## Try it first: live demo
+
+**https://voiceprint-demo.dynv6.net:8654**
+
+This is a demo instance running on the author's own machine, best effort and not guaranteed to be up. Upload a recording and you'll see exactly what the speaker separation and transcript look like, without installing anything. The demo has rules of its own, and they aren't the same as deploying this code yourself:
+
+- **There are no accounts, so anyone who opens the page can see and play what you upload. Don't upload sensitive meetings, or anything you wouldn't want public.** Visitor deletion is switched off on the demo, which means you can't delete your own upload either, so think before you send it
+- Recordings are capped at 30 minutes and 200MB, and only one analysis runs at a time, so you may queue behind someone else. Those are the demo site's limits, not the software's: your own deployment allows 1GB and 3 hours, and deletion works normally
+- Recordings aren't deleted automatically, but the owner may clear them out by hand. Don't treat it as storage
+- The machine sits behind an ordinary broadband connection, so a shutdown or a dropped line will take it offline for a while. That doesn't mean the project is dead — come back later, or install your own copy using the steps below
 
 ## What it does, and what it doesn't
 
@@ -45,6 +56,7 @@ A few things worth knowing before you run those:
 - `setup.sh` creates `data/` and sets the container user to you. Skip it and Docker creates the directory as root, the container can't write to it, and the first start dies right there
 - The models don't ship with the repo. The download script fetches four of them, about 972MB in total, checks each one against a SHA-256, and puts them exactly where Compose mounts them. `--accept-model-licenses` isn't a formality: the licence on the SenseVoice weights is genuinely ambiguous, so read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) first. Downloads start with Hugging Face; from mainland China that connects fine and then delivers about 0.1 MB/s, so if a source is still under 1 MB/s after 25 seconds the script switches itself to the ModelScope mirror (32 MB/s on the same connection, identical hashes) instead of leaving you to wait it out
 - There's no prebuilt image, so the first build installs the whole dependency tree. I ran the clean build from scratch twice, empty cache both times, and got 13 minutes once and 28 the next. The difference was entirely download speed: the 223MB torch wheel comes from pytorch.org with no mirror available, so it's the long pole whenever the network is having a bad day. If you're in mainland China the default sources will be much slower; `.env.example` has a Tsinghua mirror example you can uncomment
+- The very first step of the build pulls the `ubuntu:24.04` base image from Docker Hub. From mainland China that pull can be very slow or fail outright, and it happens before any mirror setting takes effect, so the Tsinghua mirrors in `.env` can't help with it. If you get stuck there, give Docker a registry mirror you can actually reach (`registry-mirrors` in `daemon.json`), or pull the image on a machine that can and carry it over with `docker save`. My own clean build pulled it fine on a mainland broadband line, but another network may not
 - Recordings, the database and the models all live in `data/`. A backup is a copy of that directory
 
 Display and export times use the time zone in `VOICEPRINT_TIMEZONE` (an IANA name, `Asia/Shanghai` by default). Set it in `.env` if you're somewhere else.
