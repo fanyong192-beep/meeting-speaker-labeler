@@ -6,7 +6,7 @@ A local tool that separates speakers and transcribes Mandarin meeting recordings
 
 This is a working prototype, not a polished product. It does well with two-person calls and small meeting rooms, and it starts missing people as the room gets bigger. The measured numbers are under [Measured results](#measured-results) below — read those before you decide whether to install it.
 
-The interface switches between Chinese and English from the top-right corner of the page. It defaults to Chinese, and your choice is remembered in a cookie that holds nothing but `zh` or `en`. Names you've typed and the transcript itself are never translated; only the interface and the generated labels (「说话人 2」 becomes "Speaker 2") follow the language. The exported TXT follows it too.
+The interface switches between Chinese and English from the top-right corner of the page. It defaults to English (a deployment can change that with `VOICEPRINT_DEFAULT_LANGUAGE=zh`), and your choice is remembered in a cookie that holds nothing but `zh` or `en`. Names you've typed and the transcript itself are never translated; only the interface and the generated labels (「说话人 2」 becomes "Speaker 2") follow the language. The exported TXT follows it too.
 
 ## What it does, and what it doesn't
 

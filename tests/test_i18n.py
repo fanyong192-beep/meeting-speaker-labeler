@@ -26,31 +26,44 @@ def english_client(app):
     return client
 
 
-def test_language_preference_and_default(platform):
+def test_language_preference_and_default(platform, monkeypatch):
     app, data = platform
+    # Drop the suite-wide Chinese pin: this is the shipped default.
+    monkeypatch.delenv('VOICEPRINT_DEFAULT_LANGUAGE', raising=False)
     client = app.test_client()
     response = client.get('/')
-    assert '录音工作区' in response.text
-    assert response.headers['Content-Language'] == 'zh'
+    assert 'Recording workspace' in response.text
+    assert response.headers['Content-Language'] == 'en'
     assert 'Set-Cookie' not in response.headers
-    response = switch(client, 'en', '/?q=meeting')
+    # Accept-Language does not move the default; only the switch does.
+    assert 'Recording workspace' in client.get('/', headers={'Accept-Language': 'zh-CN,zh;q=0.9'}).text
+    # A browser that already chose Chinese keeps its preference.
+    chosen = app.test_client()
+    chosen.set_cookie(LANGUAGE_COOKIE, 'zh')
+    assert '录音工作区' in chosen.get('/').text
+    assert chosen.get('/').headers['Content-Language'] == 'zh'
+    response = switch(client, 'zh', '/?q=meeting')
     assert response.status_code == 303 and response.location == '/?q=meeting'
     cookie = response.headers['Set-Cookie']
-    assert cookie.startswith(LANGUAGE_COOKIE + '=en;')
+    assert cookie.startswith(LANGUAGE_COOKIE + '=zh;')
     assert 'HttpOnly' in cookie and 'SameSite=Lax' in cookie and 'Max-Age=31536000' in cookie
     assert 'session' not in cookie.lower()
-    assert 'Recording workspace' in client.get('/').text
-    assert 'Upload recording' in client.get('/').text
-    assert client.get('/').headers['Content-Language'] == 'en'
+    assert '录音工作区' in client.get('/').text
+    assert '上传录音' in client.get('/').text
+    assert client.get('/').headers['Content-Language'] == 'zh'
     restarted = create_app(data).test_client()
     restarted.set_cookie(LANGUAGE_COOKIE, client.get_cookie(LANGUAGE_COOKIE).value)
-    assert 'Recording workspace' in restarted.get('/').text
-    assert '录音工作区' in app.test_client().get('/').text
-    assert switch(client, 'zh').status_code == 303
-    assert '录音工作区' in client.get('/').text
+    assert '录音工作区' in restarted.get('/').text
+    assert 'Recording workspace' in app.test_client().get('/').text
+    assert switch(client, 'en').status_code == 303
+    assert 'Recording workspace' in client.get('/').text
     client.set_cookie(LANGUAGE_COOKIE, 'fr')
-    assert '录音工作区' in client.get('/').text
-
+    assert 'Recording workspace' in client.get('/').text
+    # The deployment can still pin another default explicitly.
+    monkeypatch.setenv('VOICEPRINT_DEFAULT_LANGUAGE', 'zh')
+    assert '录音工作区' in app.test_client().get('/').text
+    monkeypatch.setenv('VOICEPRINT_DEFAULT_LANGUAGE', 'fr')
+    assert 'Recording workspace' in app.test_client().get('/').text
 
 @pytest.mark.parametrize('destination', ['https://example.com', '//example.com', '/\\example.com'])
 def test_language_redirect_stays_local(platform, destination):

@@ -12,11 +12,16 @@ LANGUAGES = ('zh', 'en')
 
 
 def language():
+    # An explicit browser preference always wins. New visitors get the
+    # configured default (English out of the box); Accept-Language is
+    # deliberately not consulted, so the default stays predictable and
+    # the on-page switch remains the one way a browser changes language.
     if has_request_context():
         value = request.cookies.get(LANGUAGE_COOKIE)
         if value in LANGUAGES:
             return value
-    return 'zh'
+    configured = os.environ.get('VOICEPRINT_DEFAULT_LANGUAGE', 'en')
+    return configured if configured in LANGUAGES else 'en'
 
 
 def time_format():
