@@ -1,6 +1,7 @@
 """Plain-text transcript export formatting."""
 from datetime import datetime, timezone
 from voiceprint.i18n import t, display_timezone, time_format
+from voiceprint.pipeline import join_text, TURN_MAX_GAP_SECONDS
 
 
 
@@ -80,19 +81,21 @@ def format_export(recording, segments, speakers, exported_at, confirmation_count
         if not (segment['text'] or '').strip():
             continue
         key = segment['speaker_key']
-        if key == 'unidentified' or current is None or current['speaker_key'] != key:
+        if (key == 'unidentified' or current is None or current['speaker_key'] != key
+                or segment['start'] > current['end'] + TURN_MAX_GAP_SECONDS):
             if current:
                 lines.append(current)
             current = dict(speaker_key=key, start=segment['start'], name=segment['speaker_name'],
-                           texts=[], overlap=False)
-        current['texts'].append(segment['text'].strip())
+                           text='', end=segment['end'], overlap=False)
+        current['text'] = join_text(current['text'], segment['text'])
+        current['end'] = max(current['end'], segment['end'])
         current['overlap'] = current['overlap'] or bool(segment['overlap'])
         if key == 'unidentified':
             lines.append(current)
             current = None
     if current:
         lines.append(current)
-    body = [t('[{clock}] {name}：{text}', clock=_clock(line['start']), name=line['name'], text=' '.join(line['texts']))
+    body = [t('[{clock}] {name}：{text}', clock=_clock(line['start']), name=line['name'], text=line['text'])
             + (t(' （含重叠语音）') if line['overlap'] else '') for line in lines]
     text = '\n'.join(header + [''] + body) + '\n'
     return text, _filename(recording['title'] or recording['filename'], recording['recorded_at'] or recording['uploaded_at']), bool(body)

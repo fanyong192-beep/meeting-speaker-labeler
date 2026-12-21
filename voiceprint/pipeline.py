@@ -2,10 +2,101 @@
 import json
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RATE = 16000
+# SenseVoice official example caps a segment at 30 seconds. On 2026-12-21,
+# 34 public long monologues (47 minutes) measured CER 9.48% with hard 20s
+# cuts, 9.10% with pause-aware 30s cuts; 60s began omitting words.
+ASR_MAX_CHUNK_SECONDS = 30
+ASR_MIN_REMAINDER_SECONDS = 1
+VAD_WINDOW_SECONDS = 60
+VAD_OVERLAP_SECONDS = 5
+# VAD requires 800ms silence to split. 40ms absorbs frame-edge jitter while
+# remaining far below that silence duration.
+VAD_JOIN_TOLERANCE_SECONDS = .04
+TURN_MAX_GAP_SECONDS = .5
+# Three whole AISHELL-4 test meetings (see docs/evaluation.md): 184/137/31 positive-overlap segments,
+# median overlap .785/.750/.640s; 107/82/23 had <1s. Requiring both 1s and
+# 15% filters brief overlap and requires substantial turn coverage.
+OVERLAP_BADGE_MIN_SECONDS = 1.0
+OVERLAP_BADGE_MIN_RATIO = .15
+
+
+def union_intervals(intervals, tolerance=0):
+    result = []
+    for start, end in sorted(intervals):
+        if end <= start:
+            continue
+        if result and start <= result[-1][1] + tolerance:
+            result[-1][1] = max(result[-1][1], end)
+        else:
+            result.append([start, end])
+    return result
+
+
+def overlap_badge(start, end, overlaps):
+    seconds = sum(max(0, min(end, b) - max(start, a))
+                  for a, b in union_intervals(overlaps))
+    return (seconds + 1e-9 >= OVERLAP_BADGE_MIN_SECONDS
+            and seconds + 1e-9 >= (end - start) * OVERLAP_BADGE_MIN_RATIO)
+
+
+def join_text(left, right):
+    left, right = left.strip(), right.strip()
+    if not left or not right:
+        return left or right
+    punctuation = '，。！？；：、,.!?;:…'
+    if left[-1] in punctuation:
+        right = right.lstrip(punctuation).lstrip()
+    if not right:
+        return left
+    def latin_or_number(char):
+        return char.isdecimal() or 'LATIN' in unicodedata.name(char, '')
+    separator = ''
+    if latin_or_number(right[0]) and (latin_or_number(left[-1]) or left[-1] in ',.!?;:'):
+        separator = ' '
+    return left + separator + right
+
+
+def merge_turns(spans):
+    """Merge consecutive same-speaker turns before quality scoring/persistence."""
+    result = []
+    for span in sorted(spans, key=lambda item: (item['start'], item['end'])):
+        if (result and result[-1]['speaker'] == span['speaker']
+                and span['start'] <= result[-1]['end'] + TURN_MAX_GAP_SECONDS):
+            result[-1]['end'] = max(result[-1]['end'], span['end'])
+            result[-1]['text'] = join_text(result[-1]['text'], span['text'])
+        else:
+            result.append(dict(span))
+    return result
+
+
+def asr_chunk_frames(samples, rate, remaining_frames):
+    """Choose a 20ms RMS minimum smoothed over 100ms in the last 30%.
+
+    Reads are bounded to the cap. Leave at least one second after a cut and
+    choose the latest equal-energy minimum so silence/constant energy cannot
+    create needlessly short chunks. Integer frame counts guarantee progress.
+    """
+    import numpy as np
+    cap = int(ASR_MAX_CHUNK_SECONDS * rate)
+    if remaining_frames <= cap:
+        return remaining_frames
+    frame = max(1, int(.02 * rate))
+    lower = int(.7 * cap)
+    upper = min(cap, remaining_frames - int(ASR_MIN_REMAINDER_SECONDS * rate))
+    count = len(samples) // frame
+    rms = np.sqrt(np.mean(np.asarray(samples[:count * frame], dtype=np.float64)
+                          .reshape(count, frame) ** 2, axis=1))
+    smoothed = np.convolve(np.pad(rms, (2, 2), mode='edge'), np.ones(5) / 5, mode='valid')
+    centers = np.arange(count) * frame + frame // 2
+    candidates = np.flatnonzero((centers >= lower) & (centers <= upper))
+    energies = smoothed[candidates]
+    index = candidates[len(energies) - 1 - int(np.argmin(energies[::-1]))]
+    return int(centers[index])
 
 
 def read(work, name):
@@ -106,18 +197,18 @@ def vad(work):
     import soundfile as sf
     engine = load_model('vad')
     spans = []
-    # Independent bounded windows avoid retaining the whole recording or VAD cache.
+    # Bounded overlapping windows avoid retaining the whole recording/VAD cache.
     with sf.SoundFile(work / 'analysis.wav') as audio:
-        for offset in range(0, len(audio), 60 * RATE):
+        for offset in range(0, len(audio), (VAD_WINDOW_SECONDS - VAD_OVERLAP_SECONDS) * RATE):
             audio.seek(offset)
-            samples = audio.read(60 * RATE, dtype='float32')
+            samples = audio.read(VAD_WINDOW_SECONDS * RATE, dtype='float32')
             result = engine.generate(input=samples, fs=RATE, disable_pbar=True)
             for start, end in result[0]['value']:
                 start = max(0, start / 1000) + offset / RATE
                 end = min(len(samples) / RATE, end / 1000) + offset / RATE
                 if end - start >= .3:
                     spans.append([start, end])
-    write(work, 'vad.json', spans)
+    write(work, 'vad.json', union_intervals(spans, VAD_JOIN_TOLERANCE_SECONDS))
 
 
 def diarization(work):
@@ -213,24 +304,27 @@ def asr(work):
     overlaps = read(work, 'overlap.json')
     transcript = []
     with sf.SoundFile(work / 'denoised.wav') as audio:
-        duration = len(audio) / RATE
         for span in read(work, 'diarization.json'):
-            start = max(0, span['start'])
-            stop = min(duration, span['end'])
+            first = max(0, int(span['start'] * RATE))
+            stop = min(len(audio), int(span['end'] * RATE))
+            start = first
+            text = ''
             while start < stop:
-                end = min(start + 20, stop)
-                if end - start < .1:
-                    break
-                audio.seek(int(start * RATE))
-                samples = audio.read(int(end * RATE) - int(start * RATE), dtype='float32')
+                audio.seek(start)
+                samples = audio.read(min(ASR_MAX_CHUNK_SECONDS * RATE, stop - start), dtype='float32')
+                count = asr_chunk_frames(samples, RATE, stop - start)
                 with torch.inference_mode():
-                    result = engine.generate(input=samples, fs=RATE, language='auto', use_itn=True,
+                    result = engine.generate(input=samples[:count], fs=RATE, language='auto', use_itn=True,
                                              batch_size=1, disable_pbar=True)
-                transcript.append(dict(start=start, end=end, speaker=span['speaker'],
-                                       text=rich_transcription_postprocess(result[0]['text']),
-                                       overlap=any(a < end and b > start for a, b in overlaps)))
-                start = end
-    write(work, 'transcript.json', transcript)
+                text = join_text(text, rich_transcription_postprocess(result[0]['text']))
+                start += count
+            if stop > first:
+                transcript.append(dict(start=first / RATE, end=stop / RATE,
+                                       speaker=span['speaker'], text=text))
+    turns = merge_turns(transcript)
+    for turn in turns:
+        turn['overlap'] = overlap_badge(turn['start'], turn['end'], overlaps)
+    write(work, 'transcript.json', turns)
 
 
 def embedding(work):

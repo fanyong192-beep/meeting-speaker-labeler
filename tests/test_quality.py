@@ -391,3 +391,19 @@ def test_clipping_still_rejects_overloaded_speech(tmp_path):
         audio.writeframes((np.concatenate([noise, overloaded]) * 32767).astype('<i2').tobytes())
     spans = [dict(start=1, end=2)]
     assert analyze(path, spans)['quality_score'] == 0
+
+
+@pytest.mark.parametrize('badge', [False, True])
+def test_new_turn_clean_pieces_ignore_badge(tmp_path, badge):
+    from voiceprint.quality import profile, clean_spans
+    with wave.open(str(tmp_path / 'original.wav'), 'wb') as audio:
+        audio.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+        audio.writeframes(b'\x00\x20' * 160000)
+    (tmp_path / 'transcript.json').write_text(json.dumps([
+        dict(start=0, end=10, speaker=0, overlap=badge)]))
+    (tmp_path / 'overlap.json').write_text('[[4,4.2]]')
+    profile(tmp_path)
+    spans = json.loads((tmp_path / 'transcript.json').read_text())
+    pieces = clean_spans(spans, 0)
+    assert [(piece['start'], piece['end']) for piece in pieces] == [(0,3.85),(4.3500000000000005,10)]
+    assert spans[0]['overlap'] == badge

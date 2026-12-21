@@ -32,7 +32,7 @@ def test_formatter_golden_rules():
         '导出时仍有 2 段需确认，归属可能有误\n\n'
         '[00:00:01] 李伟：上午好\n'
         '[00:00:03] 无法识别：无法加入相邻发言\n'
-        '[00:00:05] 李伟：接着说 继续 （含重叠语音）\n'
+        '[00:00:05] 李伟：接着说继续 （含重叠语音）\n'
         '[00:00:10] 王芳：人工调整归属\n')
     assert filename == '周会_20261218_转写.txt' and enabled
     assert '分数' not in text and '模型' not in text and '稳定' not in text
@@ -79,3 +79,11 @@ def test_legacy_decision_exports_under_system_speaker():
     text, _, enabled = format_export(recording, segments, speakers, '2026-12-19T02:00:00+00:00', 1)
     assert enabled and '[00:00:00] 说话人 1：旧决定指向全局人物' in text
     assert '无法识别' not in text
+
+
+def test_export_respects_turn_gap():
+    recording = dict(title='会议', filename='x', recorded_at='2026-12-18T06:30:00+00:00', uploaded_at=None, duration=10)
+    spans = [dict(speaker_id=1,start=a,end=b,text=text,overlap=False,decision=None)
+             for a,b,text in [(0,1,'hello'),(1.5,2,'world'),(2.501,3,'下一轮')]]
+    text, _, _ = format_export(recording, spans, [dict(id=1,display_name='甲')], '2026-12-19T00:00:00+00:00', 0)
+    assert '[00:00:00] 甲：hello world\n[00:00:02] 甲：下一轮\n' in text

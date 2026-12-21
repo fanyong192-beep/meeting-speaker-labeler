@@ -84,14 +84,14 @@ The numbers come from three complete AISHELL-4 meetings, held out as a whole: th
 
 | Setting | DER | Speakers (found / labelled) |
 |---|---:|---:|
-| Small meeting room, 39 minutes | 6.91% | 5/5 |
-| Large meeting room, 37 minutes | 17.20% | 5/7 |
-| Medium meeting room, 39 minutes | 28.33% | 5/6 |
+| Small meeting room, 39 minutes | 6.38% | 5/5 |
+| Large meeting room, 37 minutes | 16.63% | 5/7 |
+| Medium meeting room, 39 minutes | 27.73% | 5/6 |
 
 The small room is the comfort zone. With more people, the main error is several speakers being merged into one, and the speaker count came out right in only one of the three meetings. These are the known defects, listed as they are rather than after I've fixed them:
 
-- The medium room missed 584.46 seconds of speech — nearly ten minutes that wasn't detected at all — and I haven't finished diagnosing why
-- "Needs confirmation" basically doesn't catch errors. Across the three meetings it flagged none of 931 segments, and it caught 0 of 204.40 seconds of wrong-speaker speech. I swept 1864 candidate thresholds for picking suspicious segments automatically, and not one of them could both catch 80% of the errors and keep the queue under 25%, so I deliberately didn't set one. An empty confirmation queue doesn't mean the speakers are right; reading through the result yourself is a required step
+- The medium room missed 568.00 seconds of speech — nearly ten minutes that wasn't detected at all — and I haven't finished diagnosing why
+- "Needs confirmation" basically doesn't catch errors. Before the segmentation fix it flagged none of 931 segments across the three meetings, catching 0 of 204.40 seconds of wrong-speaker speech. The fix merges those into 730 turns and the threshold has not been swept again; the conclusion stands. I swept 1864 candidate thresholds for picking suspicious segments automatically, and not one of them could both catch 80% of the errors and keep the queue under 25%, so I deliberately didn't set one. An empty confirmation queue doesn't mean the speakers are right; reading through the result yourself is a required step
 - Overlapping speech is marked, not separated. Where people talk over each other, neither the transcript nor the attribution is reliable
 - One person can be split into two, and two people can be merged into one. The system can't detect the second case on its own
 - A naturally recorded meeting longer than an hour has never been tested. The long-file evidence is 77.9 minutes made by splicing two complete meetings with the same five people, at 16.14% DER. That proves duration and speed, not quality on a real long meeting
@@ -103,7 +103,7 @@ On language: the interface is bilingual, but the pipeline behind it was built an
 
 A Flask web app and one serial CPU worker, with SQLite for storage and Docker Compose running the two containers. The worker has no network at all; every model is a local file.
 
-The pipeline runs gain normalisation → FSMN-VAD to find speech → CAM++ speaker embeddings with spectral clustering to separate speakers → a pyannote ONNX model to mark overlap → FFmpeg denoising → SenseVoice transcription → audio-quality and attribution evidence. Past 25 minutes of effective speech it clusters a sample and assigns the rest by cluster centre, because spectral clustering otherwise needs quadratic memory. Each model stage runs in its own process, which is what keeps peak memory under control.
+The pipeline runs gain normalisation → FSMN-VAD to find speech → CAM++ speaker embeddings with spectral clustering to separate speakers → a pyannote ONNX model to mark overlap → FFmpeg denoising → SenseVoice transcription → audio-quality and attribution evidence. Segmentation works by turn: the VAD runs in 60-second windows with 5 seconds of overlap and stitches the boundaries, a long turn is transcribed in chunks of at most 30 seconds cut at a nearby pause, and the chunks are joined back before consecutive turns from the same speaker within 0.5 seconds merge into one. The page and the export both show whole turns. An overlap badge needs at least 1 second of overlap covering 15% of the turn, so one "mm-hm" from someone else no longer marks the whole turn as crosstalk. Past 25 minutes of effective speech it clusters a sample and assigns the rest by cluster centre, because spectral clustering otherwise needs quadratic memory. Each model stage runs in its own process, which is what keeps peak memory under control.
 
 The design trade-offs are recorded in [docs/design.md](docs/design.md). The most important one: without a voiceprint library, the page never shows a score like "98% this is Zhang San", because the system has nothing to compare against and a number like that would only mislead you.
 

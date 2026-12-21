@@ -312,3 +312,47 @@ def test_nonoverlapping_decision_does_not_add_carry_warning(case):
     save(case, [(20, 30)])
     assert rows(case)[0]['action'] is None and rows(case)[0]['carry_reason'] is None
     assert '之前的手动调整无法沿用' not in page(case)
+
+
+@pytest.mark.parametrize('action', ['select', 'unidentified'])
+@pytest.mark.parametrize('old_end,carried', [(12, True), (6, True), (1, False)])
+def test_decision_after_turn_merge_preserves_half_threshold(case, action, old_end, carried):
+    from voiceprint.pipeline import merge_turns
+    from voiceprint.segment_labeling import rename_speaker
+    _, data, recording, speaker, other, segment = case
+    rename_speaker(data, recording, speaker, '轮次主讲')
+    with connect(data) as db:
+        db.execute('UPDATE segments SET end=? WHERE id=?', (old_end, segment))
+        if old_end < 12:
+            db.execute("INSERT INTO segments(recording_id,speaker_id,start,end,text,overlap) VALUES (?,?,?,12,'后段',0)", (recording,speaker,old_end))
+        row = db.execute('SELECT * FROM recordings WHERE id=?', (recording,)).fetchone()
+    decision(case, segment, action, other if action == 'select' else None)
+    turns = merge_turns([dict(start=0,end=6,speaker=0,text='前'), dict(start=6,end=12,speaker=0,text='后')])
+    for turn in turns:
+        turn.update(overlap=False, quality_score=.8)
+    Worker(data).save_transcript(row, turns, dict(quality_score=.8,speech_ratio=.8,noise_floor_dbfs=-40))
+    result = rows(case)
+    assert len(result) == 1 and result[0]['text'] == '前后'
+    assert result[0]['action'] == (action if carried else None)
+    assert result[0]['carry_reason'] == (None if carried else '之前的手动调整无法沿用')
+    assert result[0]['target'] == (other if carried and action == 'select' else None)
+    with connect(data) as db:
+        assert db.execute('SELECT display_name FROM speakers WHERE id=?', (result[0]['speaker_id'],)).fetchone()[0] == '轮次主讲'
+
+
+def test_conflicting_decisions_after_actual_turn_merge(case):
+    from voiceprint.pipeline import merge_turns
+    _, data, recording, speaker, other, segment = case
+    with connect(data) as db:
+        db.execute('UPDATE segments SET end=7 WHERE id=?', (segment,))
+        second = db.execute("INSERT INTO segments(recording_id,speaker_id,start,end,text,overlap) VALUES (?,?,7,12,'后',0)", (recording,speaker)).lastrowid
+        row = db.execute('SELECT * FROM recordings WHERE id=?', (recording,)).fetchone()
+    decision(case, segment, 'select', other)
+    decision(case, second, 'unidentified')
+    turns = merge_turns([dict(start=0,end=7,speaker=0,text='前'),dict(start=7,end=12,speaker=0,text='后')])
+    for turn in turns:
+        turn.update(overlap=False,quality_score=.8)
+    Worker(data).save_transcript(row, turns, dict(quality_score=.8))
+    result = rows(case)
+    assert len(result) == 1 and result[0]['action'] is None
+    assert result[0]['carry_reason'] == '之前的手动调整无法沿用'
